@@ -1,0 +1,156 @@
+name: Smart Groq Bot (Issues & PRs)
+on:
+  issues:
+    types: [opened]
+  pull_request:
+    types: [opened]
+  issue_comment:
+    types: [created]
+
+permissions:
+  issues: write
+  pull-requests: write
+  contents: read
+
+jobs:
+  ai-chat:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Chat with Groq
+        uses: actions/github-script@v7
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+
+            let projectContext = '';
+            const visited = new Set();
+
+            function readSafe(filePath) {
+              try {
+                const fullPath = path.resolve(process.cwd(), filePath);
+                if (!fullPath.startsWith(process.cwd()) || !fs.existsSync(fullPath) || !fs.statSync(fullPath).isFile()) {
+                  return null;
+                }
+                const content = fs.readFileSync(fullPath, 'utf8');
+                return content.length > 8000 ? content.slice(0, 8000) + '\n...[обрезано]' : content;
+              } catch (e) {
+                return null;
+              }
+            }
+
+            function loadFileWithLinks(filePath, titlePrefix) {
+              const cleanPath = filePath.replace(/^\.?\//, '');
+              if (visited.has(cleanPath)) return;
+
+              const content = readSafe(cleanPath);
+              if (!content) return;
+
+              visited.add(cleanPath);
+              projectContext += `\n=== ${titlePrefix}: ${cleanPath} ===\n${content}\n`;
+
+              const linkRegex = /\[[^\]]+\]\(([^)]+)\)/g;
+              let match;
+
+              while ((match = linkRegex.exec(content)) !== null) {
+                let linkTarget = match[1].split('#')[0].trim();
+
+                if (!linkTarget || linkTarget.startsWith('http') || linkTarget.startsWith('mailto:')) continue;
+                if (/\.(png|jpg|jpeg|gif|svg|webp|ico)$/i.test(linkTarget)) continue;
+
+                const baseDir = path.dirname(cleanPath);
+                const resolvedTarget = path.normalize(path.join(baseDir, linkTarget));
+
+                if (!visited.has(resolvedTarget)) {
+                  const linkedContent = readSafe(resolvedTarget);
+                  if (linkedContent) {
+                    visited.add(resolvedTarget);
+                    projectContext += `\n=== ФАЙЛ ПО ССЫЛКЕ ИЗ ${cleanPath} (${resolvedTarget}) ===\n${linkedContent}\n`;
+                  }
+                }
+              }
+            }
+
+            const agentFile = ['AGENT.md', 'AGENTS.md', '.github/AGENT.md', '.github/AGENTS.md'].find(f => fs.existsSync(f));
+            if (agentFile) {
+              loadFileWithLinks(agentFile, 'ИНСТРУКЦИИ АГЕНТА');
+            }
+
+            const readmeFile = ['README.md', 'readme.md'].find(f => fs.existsSync(f));
+            if (readmeFile) {
+              loadFileWithLinks(readmeFile, 'ДОКУМЕНТАЦИЯ');
+            }
+
+            if (projectContext.length > 26000) {
+              projectContext = projectContext.slice(0, 26000) + '\n...[часть файлов скрыта из-за лимита размера]';
+            }
+
+            const target = context.payload.pull_request || context.payload.issue;
+            const isPR = Boolean(context.payload.pull_request || (context.payload.issue && context.payload.issue.pull_request));
+            const itemType = isPR ? 'Pull Request' : 'Issue';
+
+            const systemPrompt = `Ты — харизматичный, умный и слегка саркастичный сеньор-разработчик, который помогает следить за этим репозиторием.
+            Общайся живо, как коллега в чате, без канцеляризмов. Используй легкий юмор и Markdown, но по технической части отвечай глубоко и опираясь на документацию проекта ниже. Пиши на русском.
+            
+            Если в документации ниже есть инструкции из AGENT.md — это твой главный закон, строго следуй им.
+            
+            БАЗА ЗНАНИЙ РЕПОЗИТОРИЯ:
+            ${projectContext || 'Файлы документации не найдены.'}`;
+
+            const messages = [
+              { role: 'system', content: systemPrompt },
+              {
+                role: 'user',
+                content: `Автор ${target.user.login} открыл ${itemType}.\nЗаголовок: ${target.title}\nОписание: ${target.body || 'Без описания'}`
+              }
+            ];
+
+            if (context.eventName === 'issue_comment') {
+              const { data: comments } = await github.rest.issues.listComments({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: target.number,
+                per_page: 20
+              });
+
+              for (const comment of comments) {
+                const isBot = comment.user.login === 'github-actions[bot]';
+                messages.push({
+                  role: isBot ? 'assistant' : 'user',
+                  content: isBot ? comment.body : `${comment.user.login} написал: ${comment.body}`
+                });
+              }
+            }
+
+            const response = await fetch('https://groq.com', {
+              method: 'POST',
+              headers: {
+                'Authorization': `Bearer ${process.env.GROQ_API_KEY}`,
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({
+                model: 'llama-3.3-70b-versatile',
+                temperature: 0.7,
+                messages: messages
+              })
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+              core.setFailed(`Ошибка Groq API: ${JSON.stringify(data)}`);
+              return;
+            }
+
+            await github.rest.issues.createComment({
+              issue_number: target.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: data.choices[0].message.content
+            });
