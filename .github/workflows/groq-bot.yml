@@ -1,4 +1,4 @@
-name: Smart Groq Bot (Issues & PRs)
+name: Glassy Bot
 on:
   issues:
     types: [opened]
