@@ -39,7 +39,7 @@ jobs:
                   return null;
                 }
                 const content = fs.readFileSync(fullPath, 'utf8');
-                return content.length > 8000 ? content.slice(0, 8000) + '\n...[обрезано]' : content;
+                rreturn content.length > 4000 ? content.slice(0, 4000) + '\n...[обрезано]' : content;
               } catch (e) {
                 return null;
               }
