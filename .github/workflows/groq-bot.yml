@@ -15,4 +15,7 @@ permissions:
 jobs:
   run-bot:
     uses: Excess-Lab/Checky-AI-Bot/.github/workflows/reusable-bot.yml@main
-    secrets: inherit
+    secrets:
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      BOT_APP_ID: ${{ secrets.BOT_APP_ID }}
+      BOT_PRIVATE_KEY: ${{ secrets.BOT_PRIVATE_KEY }}
