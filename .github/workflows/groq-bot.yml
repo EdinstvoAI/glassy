@@ -1,11 +1,12 @@
 name: AI Bot
 on:
- issues:
- types: [opened]
- pull_request:
- types: [opened]
- issue_comment:
- types: [created]
+  issues:
+    types: [opened]
+  pull_request:
+    types: [opened]
+  issue_comment:
+    types: [created]
+
 jobs:
   run-bot:
     uses: Excess-Lab/Checky-AI-Bot/.github/workflows/reusable-bot.yml@main
