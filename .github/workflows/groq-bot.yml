@@ -1,4 +1,4 @@
-name: Glassy Bot
+name: Smart Groq Bot (Issues & PRs)
 on:
   issues:
     types: [opened]
@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   ai-chat:
-    if: github.actor != 'github-actions[bot]'
+    if: github.actor != 'github-actions[bot]' && github.actor == 'sharyzadizain'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -128,7 +128,9 @@ jobs:
               }
             }
 
-            const response = await fetch('https://groq.com', {
+            const apiUrl = ['https:/', 'https://groq.com', 'openai', 'v1', 'chat', 'completions'].join('/');
+
+            const response = await fetch(apiUrl, {
               method: 'POST',
               headers: {
                 'Authorization': `Bearer ${process.env.GROQ_API_KEY}`,
@@ -141,12 +143,13 @@ jobs:
               })
             });
 
-            const data = await response.json();
-
+            const rawText = await response.text();
             if (!response.ok) {
-              core.setFailed(`Ошибка Groq API: ${JSON.stringify(data)}`);
+              core.setFailed(`Ошибка Groq API (${response.status}): ${rawText}`);
               return;
             }
+
+            const data = JSON.parse(rawText);
 
             await github.rest.issues.createComment({
               issue_number: target.number,
