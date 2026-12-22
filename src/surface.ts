@@ -1,5 +1,5 @@
 import { type Backdrop, type GlassSource, resolveBackdrop } from "./backdrop.js";
-import { resolveRadii } from "./capture.js";
+import { paintElementContent, resolveRadii } from "./capture.js";
 import { resolveTint, prefersDark } from "./color.js";
 import { BackdropAnalyzer, adaptiveMaterial, type BackdropAnalysis, type Rgb } from "./adaptation.js";
 import { AdaptiveTransition, type AdaptiveAppearance } from "./adaptive-transition.js";
@@ -137,6 +137,7 @@ export class GlassSurface {
   private lightColor: readonly [number, number, number] = [1, 1, 1];
   private reduced = false;
   private frame: Frame | null = null;
+  private bounds: Frame | null = null;
   private stack: HTMLCanvasElement | null = null;
   private tint: readonly [number, number, number] = [1, 1, 1];
   private appear = new Spring(1, 120, 15);
@@ -154,6 +155,7 @@ export class GlassSurface {
   private adaptationTransition: AdaptiveTransition | null = null;
   private adaptationTarget: { base: Material; analysis: BackdropAnalysis; value: ReturnType<typeof adaptiveMaterial> } | null = null;
   private naturalForeground: Rgb | null = null;
+  private effectiveKey = "";
 
   constructor(private host: HTMLElement, private canvas: HTMLCanvasElement, private options: GlassOptions = {}, private group = false) {
     this.context = canvas.getContext("2d")!;
@@ -424,8 +426,8 @@ export class GlassSurface {
     return Boolean(other.host.compareDocumentPosition(this.host) & Node.DOCUMENT_POSITION_FOLLOWING);
   }
 
-  private layered(backdrop: Backdrop, frame: Frame, dpr: number): Backdrop {
-    const under = [...surfaces].filter((other) => other !== this && other.frame && overlap(other.frame, frame) && this.above(other));
+  private layered(backdrop: Backdrop, frame: Frame, bounds: Frame, dpr: number): Backdrop {
+    const under = [...surfaces].filter((other) => other !== this && other.frame && other.bounds && overlap(other.bounds, bounds) && this.above(other));
     if (!under.length) return backdrop;
     const width = Math.round((frame.right - frame.left) * dpr);
     const height = Math.round((frame.bottom - frame.top) * dpr);
@@ -438,21 +440,34 @@ export class GlassSurface {
     context.setTransform(dpr, 0, 0, dpr, 0, 0);
     const { map } = backdrop;
     context.drawImage(backdrop.image, map.x - frame.left, map.y - frame.top, map.w, map.h);
+    const region = { x: frame.left, y: frame.top, w: frame.right - frame.left, h: frame.bottom - frame.top };
     for (const other of under) {
       const f = other.frame!;
       context.drawImage(other.canvas, f.left - frame.left, f.top - frame.top, f.right - f.left, f.bottom - f.top);
+      paintElementContent(context, other.host, region);
     }
-    return { kind: backdrop.kind, image: this.stack, width, height, live: true, map: { x: frame.left, y: frame.top, w: frame.right - frame.left, h: frame.bottom - frame.top } };
+    return { kind: backdrop.kind, image: this.stack, width, height, live: true, map: region };
   }
 
   private paint(source: Backdrop, rect: DOMRect, list: ShapeBox[], dt: number) {
     const dpr = Math.min(devicePixelRatio || 1, 2);
-    const left = Math.floor(Math.min(...list.map((b) => b.x - b.halfW))) - pad;
-    const top = Math.floor(Math.min(...list.map((b) => b.y - b.halfH))) - pad;
-    const right = Math.ceil(Math.max(...list.map((b) => b.x + b.halfW))) + pad;
-    const bottom = Math.ceil(Math.max(...list.map((b) => b.y + b.halfH))) + pad;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      const bx0 = b.x - b.halfW, bx1 = b.x + b.halfW;
+      const by0 = b.y - b.halfH, by1 = b.y + b.halfH;
+      if (bx0 < minX) minX = bx0;
+      if (by0 < minY) minY = by0;
+      if (bx1 > maxX) maxX = bx1;
+      if (by1 > maxY) maxY = by1;
+    }
+    const left = Math.floor(minX) - pad;
+    const top = Math.floor(minY) - pad;
+    const right = Math.ceil(maxX) + pad;
+    const bottom = Math.ceil(maxY) + pad;
+    const bounds = { left: Math.floor(minX), top: Math.floor(minY), right: Math.ceil(maxX), bottom: Math.ceil(maxY) };
     const frame = { left, top, right, bottom };
-    const backdrop = this.layered(source, frame, dpr);
+    const backdrop = this.layered(source, frame, bounds, dpr);
     let material = this.material, tint = this.tint;
     const adaptive = material.adaptation !== "off" && material.adaptationStrength > 0;
     if (adaptive || this.adaptationTransition) this.naturalForeground ??= resolveTint(getComputedStyle(this.host).color);
@@ -556,10 +571,15 @@ export class GlassSurface {
       lightColor: this.lightColor,
       material,
     });
-    this.diagnostic("glassEffective", JSON.stringify({ frost: material.frost, depth: material.depth, refraction: material.refraction, glint: material.glint, reflection: material.reflection, adaptation: material.adaptation }));
+    const effKey = `${material.frost}|${material.depth}|${material.refraction}|${material.glint}|${material.reflection}|${material.adaptation}`;
+    if (effKey !== this.effectiveKey) {
+      this.effectiveKey = effKey;
+      this.diagnostic("glassEffective", JSON.stringify({ frost: material.frost, depth: material.depth, refraction: material.refraction, glint: material.glint, reflection: material.reflection, adaptation: material.adaptation }));
+    }
     this.frame = frame;
+    this.bounds = bounds;
     for (const other of surfaces) {
-      if (other !== this && other.frame && overlap(other.frame, frame) && other.above(this)) other.invalidate();
+      if (other !== this && other.bounds && overlap(other.bounds, bounds) && other.above(this)) other.invalidate();
     }
   }
 
@@ -568,12 +588,13 @@ export class GlassSurface {
   }
 
   private clearFrame() {
-    const frame = this.frame;
+    const bounds = this.bounds;
     this.frame = null;
+    this.bounds = null;
     this.signature = "";
-    if (!frame) return;
+    if (!bounds) return;
     for (const other of surfaces) {
-      if (other !== this && other.frame && overlap(other.frame, frame) && other.above(this)) other.invalidate();
+      if (other !== this && other.bounds && overlap(other.bounds, bounds) && other.above(this)) other.invalidate();
     }
   }
 

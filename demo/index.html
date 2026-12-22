@@ -7,11 +7,11 @@
 <link rel="stylesheet" href="/demo/bench.css">
 <canvas id="scene"></canvas>
 <main>
-  <edinstvo-glass id="card" class="card" source="#scene" thickness="24" depth="18"
-    refraction="0.85" frost="0.15" transparency="0.98" lift="0"></edinstvo-glass>
-  <edinstvo-glass class="pill" source="#scene" thickness="18" depth="12" refraction="0.8"
-    dispersion="0.45" frost="0.25" transparency="0.98" lift="0" appear>Glass</edinstvo-glass>
-  <edinstvo-glass-group id="group" source="#scene" transparency="0.99" lift="0" refraction="0.55" depth="18" dispersion="0.3" rim="0.5">
+  <edinstvo-glass id="card" class="card" source="#scene" thickness="22" depth="20"
+    refraction="0.9" reflection="0.55" dispersion="0.4" dispersion-mode="physical" frost="0.12" transparency="0.98" rim="0.55" glint="0.45" light="0.45" lift="0"></edinstvo-glass>
+  <edinstvo-glass class="pill" source="#scene" thickness="18" depth="16" refraction="0.9"
+    reflection="0.55" dispersion="0.5" dispersion-mode="physical" frost="0.06" transparency="0.99" rim="0.6" glint="0.5" light="0.45" lift="0" appear>Glassy</edinstvo-glass>
+  <edinstvo-glass-group id="group" source="#scene" transparency="0.99" lift="0" refraction="0.85" reflection="0.55" depth="18" frost="0.08" dispersion="0.45" dispersion-mode="physical" rim="0.6" glint="0.45" light="0.45">
     <edinstvo-glass class="blob" id="a" source="#scene" merge="28"></edinstvo-glass>
     <edinstvo-glass class="blob" id="b" source="#scene" style="left:170px" merge="28"></edinstvo-glass>
     <edinstvo-glass class="blob wide" id="c" source="#scene" style="left:340px"></edinstvo-glass>
@@ -55,11 +55,36 @@
   paint();
   addEventListener("resize", paint);
 
-  for (const blob of document.querySelectorAll(".blob")) {
+  for (const el of document.querySelectorAll(".blob, .card, .pill")) {
     let from = null;
-    blob.addEventListener("pointerdown", (e) => { from = [e.clientX - blob.offsetLeft, e.clientY - blob.offsetTop, e.clientX]; blob.setPointerCapture(e.pointerId); });
-    blob.addEventListener("pointermove", (e) => { if (from) { blob.style.left = `${e.clientX - from[0]}px`; blob.style.top = `${e.clientY - from[1]}px`; } });
-    blob.addEventListener("pointerup", (e) => { if (from && Math.abs(e.clientX - from[2]) < 4) blob.classList.toggle("open"); from = null; });
+    el.addEventListener("pointerdown", (e) => {
+      const style = getComputedStyle(el);
+      if (style.position === "static") el.style.position = "relative";
+      const tx = parseFloat(el.dataset.tx || "0");
+      const ty = parseFloat(el.dataset.ty || "0");
+      from = el.classList.contains("blob")
+        ? { blob: true, x: e.clientX - el.offsetLeft, y: e.clientY - el.offsetTop, sx: e.clientX }
+        : { blob: false, x: e.clientX - tx, y: e.clientY - ty, sx: e.clientX };
+      el.setPointerCapture(e.pointerId);
+    });
+    el.addEventListener("pointermove", (e) => {
+      if (!from) return;
+      if (from.blob) {
+        el.style.left = `${e.clientX - from.x}px`;
+        el.style.top = `${e.clientY - from.y}px`;
+      } else {
+        const tx = e.clientX - from.x;
+        const ty = e.clientY - from.y;
+        el.dataset.tx = String(tx);
+        el.dataset.ty = String(ty);
+        el.style.translate = `${tx}px ${ty}px`;
+      }
+      for (const surface of surfaces) surface.invalidate();
+    });
+    el.addEventListener("pointerup", (e) => {
+      if (from && from.blob && Math.abs(e.clientX - from.sx) < 4) el.classList.toggle("open");
+      from = null;
+    });
   }
   inspectScene(document.querySelector("main"), document.querySelector("#controls"));
 </script>

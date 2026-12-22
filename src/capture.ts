@@ -982,6 +982,20 @@ function refreshElement(element: Element, shot: Shot, content: boolean) {
   for (const notify of shot.waiting) notify();
 }
 
+export function paintElementContent(ctx: CanvasRenderingContext2D, host: Element, region: Box) {
+  if (!host.childNodes.length) return;
+  const contentEl = (host as HTMLElement).shadowRoot?.querySelector(".content") ?? host;
+  const style = getComputedStyle(contentEl);
+  const pc: PaintContext = { ctx, region, content: true, root: host, onAsyncReady: () => {} };
+  for (const child of host.childNodes) {
+    if (child.nodeType === Node.TEXT_NODE) {
+      paintTextNode(ctx, child as Text, style, region);
+    } else if (child instanceof Element && !child.hasAttribute("data-engine")) {
+      paintElement(child, pc, false);
+    }
+  }
+}
+
 export function captured(element: Element, content: boolean, onReady: () => void, retry = false): HTMLCanvasElement | null {
   let shot = shots.get(element);
   if (!shot) {
@@ -1017,17 +1031,18 @@ export function capturedRegion(
   onReady: () => void,
 ): { canvas: HTMLCanvasElement; map: Box } | null {
   let shot = regionShots.get(host);
-  const rounded: Box = {
-    x: Math.floor(region.x),
-    y: Math.floor(region.y),
-    w: Math.max(Math.ceil(region.w), 1),
-    h: Math.max(Math.ceil(region.h), 1),
+  const overscan = 128;
+  const padded: Box = {
+    x: Math.floor(region.x - overscan),
+    y: Math.floor(region.y - overscan),
+    w: Math.max(Math.ceil(region.w + overscan * 2), 1),
+    h: Math.max(Math.ceil(region.h + overscan * 2), 1),
   };
 
   const repaint = () => {
     if (!shot) return;
     try {
-      const targetRegion = shot.region ?? rounded;
+      const targetRegion = shot.region ?? padded;
       shot.canvas = paintToCanvas(document.body, targetRegion, true, shot.canvas, host, () => {
         repaint();
         for (const notify of shot!.waiting) notify();
@@ -1040,15 +1055,16 @@ export function capturedRegion(
     }
   };
 
-  const moved =
+  // Reuse cached overscan tile while the glass moves inside it (zero DOM walks & zero texture uploads during drag)
+  const outsideTile =
     !shot?.region ||
-    Math.abs(shot.region.x - rounded.x) > 1 ||
-    Math.abs(shot.region.y - rounded.y) > 1 ||
-    Math.abs(shot.region.w - rounded.w) > 1 ||
-    Math.abs(shot.region.h - rounded.h) > 1;
+    region.x < shot.region.x + 8 ||
+    region.y < shot.region.y + 8 ||
+    region.x + region.w > shot.region.x + shot.region.w - 8 ||
+    region.y + region.h > shot.region.y + shot.region.h - 8;
 
   if (!shot) {
-    shot = { canvas: null, failed: false, waiting: new Set(), region: rounded, exclude: host, paintVersion: 0 };
+    shot = { canvas: null, failed: false, waiting: new Set(), region: padded, exclude: host, paintVersion: 0 };
     regionShots.set(host, shot);
     let timer = 0;
     const later = () => {
@@ -1063,8 +1079,8 @@ export function capturedRegion(
     });
     shot.watcher.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
     repaint();
-  } else if (moved) {
-    shot.region = rounded;
+  } else if (outsideTile) {
+    shot.region = padded;
     repaint();
   }
 

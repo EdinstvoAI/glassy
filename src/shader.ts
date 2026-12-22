@@ -133,10 +133,10 @@ vec3 pick(vec2 px, float lod, float clarity) {
   if (uFrost <= 0.0) return textureLod(uBackdrop, uv, lod).rgb;
   vec3 frosted = texture(uFrosted, uv).rgb;
   if (clarity <= 0.0) return frosted;
-  return mix(frosted, textureLod(uBackdrop, uv, lod).rgb, clarity);
+  return mix(frosted, textureLod(uBackdrop, uv, max(lod, uFrost * 1.5)).rgb, clarity);
 }
 
-// 7-tap spectral dispersion along [redAt, blueAt] for smooth optical chromatic separation
+// 7-tap spectral dispersion in approximate linear energy space (sqrt(sum(c^2 * w))) for luminous prism edges without dark sRGB halos
 vec3 spectralSample(vec2 redAt, vec2 blueAt, float squeeze, float clarity) {
   float spreadPx = length(blueAt - redAt);
   if (spreadPx < 0.2) {
@@ -144,33 +144,101 @@ vec3 spectralSample(vec2 redAt, vec2 blueAt, float squeeze, float clarity) {
     return vec3(pick(redAt, squeeze, clarity).r, pick(mid, squeeze, clarity).g, pick(blueAt, squeeze, clarity).b);
   }
   float lod = max(squeeze, log2(max(spreadPx / 3.0, 1.0)));
-  vec3 sum = vec3(0.0);
-  // Normalized spectral weights across 7 taps from red (0) to violet/blue (1), each channel sums to 1.0
-  sum += pick(mix(redAt, blueAt, 0.000), lod, clarity) * vec3(0.36, 0.00, 0.00);
-  sum += pick(mix(redAt, blueAt, 0.167), lod, clarity) * vec3(0.34, 0.08, 0.00);
-  sum += pick(mix(redAt, blueAt, 0.333), lod, clarity) * vec3(0.22, 0.24, 0.00);
-  sum += pick(mix(redAt, blueAt, 0.500), lod, clarity) * vec3(0.08, 0.36, 0.08);
-  sum += pick(mix(redAt, blueAt, 0.667), lod, clarity) * vec3(0.00, 0.24, 0.22);
-  sum += pick(mix(redAt, blueAt, 0.833), lod, clarity) * vec3(0.00, 0.08, 0.34);
-  sum += pick(mix(redAt, blueAt, 1.000), lod, clarity) * vec3(0.00, 0.00, 0.36);
-  return sum;
+  vec3 energy = vec3(0.0);
+  vec3 c0 = pick(mix(redAt, blueAt, 0.000), lod, clarity); energy += c0 * c0 * vec3(0.36, 0.00, 0.00);
+  vec3 c1 = pick(mix(redAt, blueAt, 0.167), lod, clarity); energy += c1 * c1 * vec3(0.34, 0.08, 0.00);
+  vec3 c2 = pick(mix(redAt, blueAt, 0.333), lod, clarity); energy += c2 * c2 * vec3(0.22, 0.24, 0.00);
+  vec3 c3 = pick(mix(redAt, blueAt, 0.500), lod, clarity); energy += c3 * c3 * vec3(0.08, 0.36, 0.08);
+  vec3 c4 = pick(mix(redAt, blueAt, 0.667), lod, clarity); energy += c4 * c4 * vec3(0.00, 0.24, 0.22);
+  vec3 c5 = pick(mix(redAt, blueAt, 0.833), lod, clarity); energy += c5 * c5 * vec3(0.00, 0.08, 0.34);
+  vec3 c6 = pick(mix(redAt, blueAt, 1.000), lod, clarity); energy += c6 * c6 * vec3(0.00, 0.00, 0.36);
+  return sqrt(max(energy, vec3(0.0)));
+}
+
+vec3 screenBlend(vec3 base, vec3 top) {
+  return 1.0 - (1.0 - clamp(base, 0.0, 1.0)) * (1.0 - clamp(top, 0.0, 1.0));
 }
 
 void main() {
   vec2 px = vec2(gl_FragCoord.x, uCanvas.y - (gl_FragCoord.y - uViewY));
   vec2 f = field(px);
   float d = f.x;
+  float mask = 1.0 - smoothstep(-0.75, 0.75, d);
+  float edgeLight = smoothstep(0.06, 0.78, uLensing);
+
+  // Fast early-out for all padding pixels strictly outside the glass outline (skips normals, refraction, 7-tap dispersion, reflections)
+  if (d > 0.75 && uDiagnostic == 0) {
+    float edgeFade = smoothstep(uPad, uPad * 0.25, d);
+    float shadowAlpha = uShadow > 0.0
+      ? (exp(-d / max(4.0 * uDpr, 1.0)) * 0.45 + exp(-d / max(14.0 * uDpr, 1.0)) * 0.35) * uShadow * edgeFade
+      : 0.0;
+    float spill = (uBloom > 0.0 && uLight > 0.0) ? exp(-d / (uPad * 0.3)) * uBloom * 0.4 * uLight * edgeLight : 0.0;
+    if (spill <= 0.0005 && shadowAlpha <= 0.0005) { outColor = vec4(0.0); return; }
+    vec3 spillRgb = vec3(0.0);
+    if (spill > 0.0005) {
+      float texels = max(uUvPerPx.x * uTexSize.x, uUvPerPx.y * uTexSize.y);
+      float haloLod = log2(max(28.0 * uDpr * texels, 1.0));
+      vec3 halo = textureLod(uBackdrop, toUv(px), haloLod).rgb;
+      spillRgb = mix(halo, vec3(1.0), 0.6) * spill;
+    }
+    outColor = vec4(spillRgb, clamp(spill + shadowAlpha, 0.0, 1.0)) * uVisibility;
+    return;
+  }
+
   float texels = max(uUvPerPx.x * uTexSize.x, uUvPerPx.y * uTexSize.y);
   float haloLod = log2(max(28.0 * uDpr * texels, 1.0));
   vec3 halo = textureLod(uBackdrop, toUv(px), haloLod).rgb;
 
-  float mask = 1.0 - smoothstep(-0.75, 0.75, d);
-  float edgeLight = smoothstep(0.06, 0.78, uLensing);
   float spill = exp(-max(d, 0.0) / (uPad * 0.3)) * uBloom * 0.4 * uLight * edgeLight;
   vec3 spillColor = mix(halo, vec3(1.0), 0.6);
 
   float band = min(mix(max(uDepth * uDpr, 1.0), uPeak, uSplay * uSplay), uPeak);
   float s = 1.0 - clamp(f.y / band, 0.0, 1.0);
+  float iorScale = clamp((uIor - 1.0) * 2.0, 0.0, 1.6);
+  vec2 radialMag = uCount == 1 ? -(px - uBoxes[0].xy) * 0.02 * (1.0 - s * 0.5) * iorScale * uRefraction * uLensing : vec2(0.0);
+
+  vec2 fromTouch = px - uTouch.xy;
+  float reach = 90.0 * uDpr;
+  float touch = exp(-dot(fromTouch, fromTouch) / (reach * reach)) * uTouch.z;
+
+  // Fast path for flat interior pixels (f.y >= band): n = (0,0,1), skips 4x field() finite differences, 7-tap dispersion, Fresnel & reflections
+  if (s <= 0.0001 && uFlow <= 0.0 && uDiagnostic == 0) {
+    vec2 shift = radialMag - fromTouch * touch * 0.12;
+    vec2 at = px + shift;
+    // Never call dFdx/dFdy inside non-uniform control flow (causes 2x2 quad-boundary seams!)
+    float squeeze = log2(max(texels, 1.0));
+    vec3 col = pick(at, squeeze, 0.0);
+    vec4 shapeMat = blendShapeMaterial(px);
+    float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    float chroma = max(max(col.r, col.g), col.b) - min(min(col.r, col.g), col.b);
+    float satBoost = mix(1.0, 1.22, 1.0 - 0.38 * smoothstep(0.12, 0.72, chroma));
+    col = mix(vec3(luma), col, satBoost);
+    col = mix(shapeMat.rgb, col, uTransparency);
+    col = col * (1.0 + uLift) + uLift * 0.08;
+
+    vec2 centered = (px - uCanvas * 0.5) / (uCanvas * 0.5);
+    float lit = max(uLightSoftness / (1.0 + uLightSoftness), 0.0);
+    col *= mix(vec3(1.0), uLightColor, uLight * 0.10);
+    float aimed = 1.0 - uLightDiffusion * 0.6;
+    col = screenBlend(col, uLight * uLightColor * ((lit * 0.06 + dot(centered, uLightDir) * 0.008) * aimed + uLightDiffusion * 0.03));
+
+    float shoulderShade = smoothstep(18.0 * uDpr, 0.0, f.y) * 0.019 * uLight * uLensing;
+    col *= 1.0 - shoulderShade;
+    float topSheen = smoothstep(0.25, -0.95, centered.y) * 0.04 * uLight * uLensing;
+    vec3 lightVector = normalize(vec3(uLightDir, 1.0));
+    vec3 halfVector = normalize(lightVector + vec3(0.0, 0.0, 1.0));
+    float highlight = pow(max(halfVector.z, 0.0), mix(48.0, 12.0, uLightSoftness));
+    col = screenBlend(col, uLightColor * (topSheen + edgeLight * uGlint * uLight * highlight * 0.72 * (1.0 - uLightDiffusion * 0.5)));
+
+    float glowLift = clamp(touch * 0.65 + shapeMat.a * 0.35, 0.0, 1.2);
+    if (glowLift > 0.001) {
+      vec3 lifted = pow(max(col, vec3(0.002)), vec3(1.0 / (1.0 + glowLift * 0.85)));
+      col = mix(col, lifted, 0.82) + glowLift * 0.07 * mix(halo, uLightColor, 0.65);
+    }
+    outColor = vec4(clamp(col, 0.0, 1.0), 1.0) * uVisibility;
+    return;
+  }
+
   float height = sqrt(max(1.0 - s * s, 0.0));
   float e = uDpr;
   vec2 slope = vec2(field(px - vec2(e, 0.0)).y - field(px + vec2(e, 0.0)).y, field(px - vec2(0.0, e)).y - field(px + vec2(0.0, e)).y);
@@ -181,7 +249,11 @@ void main() {
 
   vec3 ray = refract(vec3(0.0, 0.0, -1.0), n, 1.0 / uIor);
   float opticalPath = uThickness * uDpr - bevelHeight * (1.0 - height) * 0.25;
-  vec2 refractionShift = ray.xy / max(-ray.z, 0.25) * opticalPath * uRefraction * uLensing;
+  // Smooth, non-folding convex bezel curve + subtle optical lens magnification in the body
+  float bevelCurve = pow(s, 2.0);
+  vec2 bezelPull = -g * bevelCurve * band * 0.50 * iorScale * uRefraction * uLensing;
+  vec2 snellShift = ray.xy / max(-ray.z, 0.25) * opticalPath * uRefraction * uLensing;
+  vec2 refractionShift = snellShift + bezelPull + radialMag;
   vec2 shift = refractionShift;
 
   if (uFlow > 0.0) {
@@ -195,76 +267,115 @@ void main() {
     shift += lean * opticalPath * uFlow * 1.6 * uLensing;
   }
 
-  vec2 fromTouch = px - uTouch.xy;
-  float reach = 90.0 * uDpr;
-  float touch = exp(-dot(fromTouch, fromTouch) / (reach * reach)) * uTouch.z;
   shift -= fromTouch * touch * 0.12;
   if (uDiagnostic == 1) { outColor = vec4((n * 0.5 + 0.5) * mask, mask); return; }
   if (uDiagnostic == 2) { outColor = vec4(vec3(shift / max(uThickness * uDpr, 1.0) * 0.5 + 0.5, 0.5) * mask, mask); return; }
 
   vec2 at = px + shift;
-  float squeeze = log2(max(max(length(dFdx(at)), length(dFdy(at))) * texels, 1.0));
+  float squeeze = max(log2(max(texels, 1.0)), 0.35 * bevelCurve);
   float grazing = 1.0 - n.z;
-  float clarity = smoothstep(0.16, 0.66, grazing) * smoothstep(0.0, 4.0 * uDpr * uDpr, dot(refractionShift, refractionShift));
+  // Gently preserve optical bend legibility on the curved bevel without a harsh sharp-to-blur seam
+  float clarity = smoothstep(0.25, 0.92, max(grazing, s)) * 0.32 * smoothstep(0.0, 2.0 * uDpr * uDpr, dot(refractionShift, refractionShift));
   vec3 col;
   if (uDispersion <= 0.0 || uIor <= 1.00001) {
     col = pick(at, squeeze, clarity);
   } else if (uPhysicalDispersion) {
-    float redIor = max(1.0, uIor + uDispersion * 0.004 * (1.0 / (0.610 * 0.610) - 1.0 / (0.550 * 0.550)));
-    float blueIor = uIor + uDispersion * 0.004 * (1.0 / (0.460 * 0.460) - 1.0 / (0.550 * 0.550));
+    float redIor = max(1.0, uIor + uDispersion * 0.014 * (1.0 / (0.610 * 0.610) - 1.0 / (0.550 * 0.550)));
+    float blueIor = uIor + uDispersion * 0.014 * (1.0 / (0.460 * 0.460) - 1.0 / (0.550 * 0.550));
     vec3 redRay = refract(vec3(0,0,-1), n, 1.0 / redIor);
     vec3 blueRay = refract(vec3(0,0,-1), n, 1.0 / blueIor);
     vec2 factor = vec2(opticalPath * uRefraction * uLensing);
-    vec2 redShift = redRay.xy / max(-redRay.z, 0.25) * factor;
-    vec2 blueShift = blueRay.xy / max(-blueRay.z, 0.25) * factor;
+    vec2 redBevel = -g * bevelCurve * band * 0.50 * clamp((redIor - 1.0) * 2.0, 0.0, 1.6) * uRefraction * uLensing;
+    vec2 blueBevel = -g * bevelCurve * band * 0.50 * clamp((blueIor - 1.0) * 2.0, 0.0, 1.6) * uRefraction * uLensing;
+    vec2 redShift = redRay.xy / max(-redRay.z, 0.25) * factor + redBevel + radialMag;
+    vec2 blueShift = blueRay.xy / max(-blueRay.z, 0.25) * factor + blueBevel + radialMag;
     col = spectralSample(at + redShift - refractionShift, at + blueShift - refractionShift, squeeze, clarity);
   } else {
-    vec2 split = refractionShift * uDispersion * mix(0.12, 0.45, grazing);
+    vec2 split = refractionShift * uDispersion * mix(0.10, 0.30, max(grazing, s));
     col = spectralSample(at - split, at + split, squeeze, clarity);
   }
 
   vec4 shapeMat = blendShapeMaterial(px);
-  col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 1.08);
+  // Chroma-safe vibrancy boost (rolls off on already-saturated hues to prevent clipping)
+  float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+  float chroma = max(max(col.r, col.g), col.b) - min(min(col.r, col.g), col.b);
+  float satBoost = mix(1.0, 1.22, 1.0 - 0.38 * smoothstep(0.12, 0.72, chroma));
+  col = mix(vec3(luma), col, satBoost);
   col = mix(shapeMat.rgb, col, uTransparency);
-  col = col * (1.0 + uLift) + uLift * 0.12;
-  col += halo * uBloom * 0.22 * s;
+  col = col * (1.0 + uLift) + uLift * 0.08;
+  col += halo * uBloom * 0.12 * s;
 
   float facing = dot(n.xy, uLightDir);
   vec2 centered = (px - uCanvas * 0.5) / (uCanvas * 0.5);
   float lit = max((facing + uLightSoftness) / (1.0 + uLightSoftness), 0.0);
-  col *= mix(vec3(1.0), uLightColor, uLight * 0.35);
+  col *= mix(vec3(1.0), uLightColor, uLight * 0.10);
   float aimed = 1.0 - uLightDiffusion * 0.6;
-  col += uLight * uLightColor * ((lit * 0.3 + dot(centered, uLightDir) * 0.03) * aimed + uLightDiffusion * 0.1);
-  col *= 1.0 - uLight * max(-facing, 0.0) * 0.2 * (1.0 - uLightSoftness) * (1.0 - uLightDiffusion);
+  col = screenBlend(col, uLight * uLightColor * ((lit * 0.06 + dot(centered, uLightDir) * 0.008) * aimed + uLightDiffusion * 0.03));
 
   float toward = dot(g, uLightDir);
   vec3 lightVector = normalize(vec3(uLightDir, 1.0));
   vec3 halfVector = normalize(lightVector + vec3(0.0, 0.0, 1.0));
-  float highlight = pow(max(dot(n, halfVector), 0.0), mix(160.0, 12.0, uLightSoftness));
-  col += edgeLight * uGlint * uLight * uLightColor * highlight * (1.0 - uLightDiffusion * 0.5);
+  float highlight = pow(max(dot(n, halfVector), 0.0), mix(48.0, 12.0, uLightSoftness));
+  float fresnelRim = pow(clamp(1.0 - n.z, 0.0, 1.0), 4.0);
+  // Symmetric directional specular along light axis (|dot(g, uLightDir)|^3) for crisp studio rim
+  float axisSpec = pow(abs(toward), 3.0);
+  float dualRim = pow(max(toward, 0.0), 2.2) + pow(max(-toward, 0.0), 2.8) * 0.55;
+
+  // Whisper-soft 18px shoulder shade (1.9%) for subtle physical depth without muddy rings
+  float shoulderShade = smoothstep(18.0 * uDpr, 0.0, f.y) * 0.019 * (1.0 - axisSpec) * uLight * uLensing;
+  col *= 1.0 - shoulderShade;
+
+  // 6px screen-blended inner sheen + smooth anti-aliased 2.2px bevel specular
+  float sheenBand = smoothstep(6.0 * uDpr, 0.0, f.y);
+  float bevelBand = smoothstep(2.2 * uDpr, 0.25 * uDpr, f.y);
+  float topSheen = smoothstep(0.25, -0.95, centered.y) * 0.04 * uLight * uLensing;
+  vec3 specLight = uLightColor * (
+    topSheen +
+    sheenBand * (0.04 + 0.11 * dualRim) * uLight * edgeLight +
+    bevelBand * axisSpec * (0.24 * uGlint + 0.18 * uRim) * (0.4 + 0.6 * uLight) * edgeLight +
+    edgeLight * uGlint * uLight * (highlight * 0.72 + fresnelRim * dualRim * 0.55) * (1.0 - uLightDiffusion * 0.5)
+  );
+  col = screenBlend(col, specLight);
+
+  // Ambient rim color spill from outside surroundings along the outward normal
+  if (uLight > 0.0 && s > 0.15) {
+    vec3 outside = textureLod(uBackdrop, toUv(px + g * (10.0 * uDpr)), haloLod * 0.5).rgb;
+    float spillWeight = smoothstep(0.2, 0.95, s) * 0.12 * uLight * uLensing;
+    col = screenBlend(col, outside * spillWeight);
+  }
 
   // Soft warm caustics along inner bevel opposite light source
-  float caustic = smoothstep(0.65, 0.96, s) * max(-toward, 0.0) * uLight * (1.0 - uFrost * 0.7) * 0.14 * uLensing;
-  col += vec3(1.0, 0.93, 0.85) * caustic;
+  float caustic = smoothstep(0.58, 0.96, s) * max(-toward, 0.0) * uLight * (1.0 - uFrost * 0.6) * 0.14 * uLensing;
+  col = screenBlend(col, vec3(1.0, 0.95, 0.86) * caustic);
 
-  if (uReflection > 0.0) {
+  // Grazing environment reflection (subtle optical sheen by default, full dielectric Fresnel when uReflection > 0)
+  float envStrength = max(uReflection, 0.18 * uLight * uLensing);
+  if (envStrength > 0.0 && uIor > 1.00001) {
     vec3 reflectedRay = reflect(vec3(0.0, 0.0, -1.0), n);
     vec2 environmentPoint = px + reflectedRay.xy * (band + uThickness * uDpr);
-    vec3 around = textureLod(uBackdrop, toUv(environmentPoint), haloLod * uFrost).rgb;
-    float shine = 0.8 + uLight * (0.2 + 0.6 * toward);
-    vec3 mirrored = clamp(around * mix(vec3(1.0), uLightColor, 0.6) * shine, 0.0, 1.0);
+    vec3 around = textureLod(uBackdrop, toUv(environmentPoint), haloLod * uFrost * 0.65).rgb;
+    float shine = 0.85 + uLight * (0.2 + 0.55 * max(toward, 0.0));
+    vec3 mirrored = clamp(around * mix(vec3(1.0), uLightColor, 0.45) * shine, 0.0, 1.0);
     float cosI = max(n.z, 0.00001);
     float cosT = sqrt(max(0.0, 1.0 - (1.0 - cosI * cosI) / (uIor * uIor)));
     float parallel = (uIor * cosI - cosT) / max(uIor * cosI + cosT, 0.00001);
     float perpendicular = (cosI - uIor * cosT) / max(cosI + uIor * cosT, 0.00001);
-    float fresnel = uIor <= 1.00001 ? 0.0 : (parallel * parallel + perpendicular * perpendicular) * 0.5;
-    col = mix(col, mirrored, uReflection * fresnel);
+    float fresnel = (parallel * parallel + perpendicular * perpendicular) * 0.5;
+    col = mix(col, mirrored, clamp(envStrength * fresnel, 0.0, 0.85));
   }
 
+  // Luma-adaptive anti-aliased outer hairline (stays legible on both bright white and dark backdrops)
   float stroke = max(uStrokeThickness * uDpr, 0.001);
-  float line = smoothstep(-1.6 * stroke, -0.6 * stroke, d) * step(0.001, uStrokeThickness);
-  col += edgeLight * uRim * uLightColor * line * (0.18 + 0.82 * toward * toward);
-  col += (touch + shapeMat.a * 0.25) * (0.16 + halo * 0.3);
+  float line = smoothstep(-1.5 * stroke, -0.35 * stroke, d) * step(0.001, uStrokeThickness);
+  float adaptiveHairline = min((uRim * 0.65) / max(luma, 0.35), 0.85);
+  col = screenBlend(col, edgeLight * uLightColor * line * adaptiveHairline * (0.28 + 0.72 * dualRim));
+
+  // Luminance-preserving internal press/touch glow (illuminates glass from within instead of washing out colors)
+  float glowLift = clamp(touch * 0.65 + shapeMat.a * 0.35, 0.0, 1.2);
+  if (glowLift > 0.001) {
+    vec3 lifted = pow(max(col, vec3(0.002)), vec3(1.0 / (1.0 + glowLift * 0.85)));
+    col = mix(col, lifted, 0.82) + glowLift * 0.07 * mix(halo, uLightColor, 0.65);
+  }
 
   vec3 inside = clamp(col, 0.0, 1.0) * mask;
   float rest = (1.0 - mask) * spill;
@@ -286,9 +397,10 @@ out vec4 outColor;
 
 void main() {
   vec2 uv = gl_FragCoord.xy * uInvSize;
-  vec3 sum = textureLod(uSource, uv, uLod).rgb * ${(weights[0] / weightSum).toFixed(9)};
+  vec3 c0 = textureLod(uSource, uv, uLod).rgb;
+  vec3 sum = c0 * c0 * ${(weights[0] / weightSum).toFixed(9)};
   ${[1, 2, 3, 4, 5, 6, 7, 8].map(i => {
-    return `sum += (textureLod(uSource, uv + uStep * ${i.toFixed(1)}, uLod).rgb + textureLod(uSource, uv - uStep * ${i.toFixed(1)}, uLod).rgb) * ${(weights[i] / weightSum).toFixed(9)};`;
+    return `{ vec3 a = textureLod(uSource, uv + uStep * ${i.toFixed(1)}, uLod).rgb; vec3 b = textureLod(uSource, uv - uStep * ${i.toFixed(1)}, uLod).rgb; sum += (a * a + b * b) * ${(weights[i] / weightSum).toFixed(9)}; }`;
   }).join("\n  ")}
-  outColor = vec4(sum, 1.0);
+  outColor = vec4(sqrt(max(sum, vec3(0.0))), 1.0);
 }`;
