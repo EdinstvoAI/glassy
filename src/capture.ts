@@ -982,7 +982,7 @@ function refreshElement(element: Element, shot: Shot, content: boolean) {
   for (const notify of shot.waiting) notify();
 }
 
-export function captured(element: Element, content: boolean, onReady: () => void): HTMLCanvasElement | null {
+export function captured(element: Element, content: boolean, onReady: () => void, retry = false): HTMLCanvasElement | null {
   let shot = shots.get(element);
   if (!shot) {
     const created: Shot = { canvas: null, failed: false, waiting: new Set(), paintVersion: 0 };
@@ -1002,7 +1002,12 @@ export function captured(element: Element, content: boolean, onReady: () => void
     refreshElement(element, created, content);
   }
   shot.waiting.add(onReady);
-  if (shot.failed) throw new Error("This browser can't capture this element.");
+  if (shot.failed) {
+    if (!retry) throw new Error("This browser can't capture this element.");
+    shot.canvas = null;
+    shot.failed = false;
+    refreshElement(element, shot, content);
+  }
   return shot.canvas;
 }
 

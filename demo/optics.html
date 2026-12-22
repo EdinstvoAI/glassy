@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glass optics comparison</title>
+<link rel="stylesheet" href="/demo/optics.css">
+<header>
+  <h1>Glass optics</h1>
+  <div class="controls">
+    <label>Background
+      <select id="backdrop"><option value="grid">Grid</option><option value="light">Light</option><option value="dark">Dark</option><option value="photo">Photo</option></select>
+    </label>
+    <label>Left <select id="left"></select></label>
+    <label>Right <select id="right"></select></label>
+    <label>Light direction <input id="light" type="range" min="-180" max="180" value="-45"></label>
+    <label><input id="dispersion" type="checkbox"> Use material dispersion</label>
+    <button id="toggle">Hide capsules</button>
+    <button id="interrupt">Interrupt transition</button>
+  </div>
+</header>
+<main id="comparison">
+  <section><h2></h2><iframe title="Left glass sample"></iframe></section>
+  <section><h2></h2><iframe title="Right glass sample"></iframe></section>
+</main>
+<script type="module" src="/demo/optics.js"></script>
+</html>

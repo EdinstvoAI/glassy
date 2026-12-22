@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>First glass</title>
+<style>
+  body { margin: 0; font: 16px system-ui, sans-serif; color: #141a24; }
+  main { position: relative; display: grid; place-items: center; width: min(100%, 480px); height: 240px; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  edinstvo-glass { --glass-fallback: rgb(255 255 255 / .9); display: grid; place-items: center; width: 176px; height: 52px; border-radius: 26px; }
+  edinstvo-glass:not(:defined) { z-index: 1; background: var(--glass-fallback); }
+  p { padding-inline: 12px; }
+</style>
+<script type="importmap">
+  { "imports": { "@edinstvo/glass/define": "./node_modules/@edinstvo/glass/dist/define.js" } }
+</script>
+<main>
+  <canvas id="scene" width="480" height="240" aria-hidden="true"></canvas>
+  <edinstvo-glass source="#scene" depth="16" thickness="24" refraction=".9" frost=".08" dispersion="0">Glass control</edinstvo-glass>
+</main>
+<p id="status">Loading Glass…</p>
+<script type="module">
+  const scene = document.querySelector("#scene");
+  const context = scene.getContext("2d");
+  context.fillStyle = "#edb58e";
+  context.fillRect(0, 0, scene.width, scene.height);
+  context.strokeStyle = "#4a3853";
+  context.lineWidth = 2;
+  for (let x = 0; x < scene.width; x += 24) {
+    context.beginPath();
+    context.moveTo(x, 0);
+    context.lineTo(x, scene.height);
+    context.stroke();
+  }
+  for (let y = 0; y < scene.height; y += 24) {
+    context.beginPath();
+    context.moveTo(0, y);
+    context.lineTo(scene.width, y);
+    context.stroke();
+  }
+
+  const glass = document.querySelector("edinstvo-glass");
+  const status = document.querySelector("#status");
+  function report() {
+    const { engine, glassBackdrop, glassFallback } = glass.dataset;
+    const source = glass.getAttribute("source") === "#scene" ? scene : null;
+    if (!source?.width || !source.height || glassBackdrop?.startsWith("solid")) status.textContent = "Backdrop unavailable. Check the source selector and the canvas dimensions.";
+    else if (engine === "webgl") status.textContent = `WebGL · ${glassBackdrop ?? `canvas ${source.width}×${source.height}`}`;
+    else if (engine === "css") status.textContent = `CSS fallback · ${glassFallback ?? "Check WebGL availability and image CORS."}`;
+  }
+  new MutationObserver(report).observe(glass, { attributes: true, attributeFilter: ["data-engine", "data-glass-backdrop", "data-glass-fallback"] });
+  import("@edinstvo/glass/define").then(() => {
+    if (!customElements.get("edinstvo-glass")) throw new Error("Custom element unavailable");
+    report();
+  }).catch((error) => {
+    console.error(error);
+    status.textContent = "Glass did not register. Check the module path and use a local HTTP server.";
+  });
+</script>
+</html>

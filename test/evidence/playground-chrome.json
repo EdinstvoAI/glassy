@@ -1,0 +1,230 @@
+{
+  "browser": "158.0.8127.89",
+  "comparisons": {
+    "baseline": {
+      "auto": {
+        "viewport": [
+          1280,
+          900
+        ],
+        "dpr": 1,
+        "glass": [
+          484,
+          417.078125,
+          132,
+          132
+        ],
+        "engine": "webgl",
+        "selectedSource": "auto",
+        "actualSource": null,
+        "hitStack": [
+          "edinstvo-glass",
+          "canvas",
+          "div",
+          "div",
+          "main"
+        ],
+        "sourcePixels": [
+          920,
+          2991
+        ],
+        "canvasBounds": [
+          296,
+          302.078125,
+          460,
+          1495.65625
+        ],
+        "effective": null,
+        "center": [
+          250,
+          114,
+          55,
+          255
+        ]
+      },
+      "explicit": {
+        "viewport": [
+          1280,
+          900
+        ],
+        "dpr": 1,
+        "glass": [
+          484,
+          203.078125,
+          132,
+          132
+        ],
+        "engine": "webgl",
+        "selectedSource": "explicit canvas",
+        "actualSource": null,
+        "hitStack": [
+          "edinstvo-glass",
+          "canvas",
+          "div",
+          "div",
+          "main"
+        ],
+        "sourcePixels": [
+          920,
+          2991
+        ],
+        "canvasBounds": [
+          296,
+          88.078125,
+          460,
+          1495.65625
+        ],
+        "effective": null,
+        "center": [
+          250,
+          114,
+          55,
+          255
+        ]
+      }
+    },
+    "candidate": {
+      "auto": {
+        "viewport": [
+          1280,
+          900
+        ],
+        "dpr": 1,
+        "glass": [
+          484,
+          417.078125,
+          132,
+          132
+        ],
+        "engine": "webgl",
+        "selectedSource": "auto",
+        "actualSource": "canvas 920×2991",
+        "hitStack": [
+          "edinstvo-glass",
+          "canvas",
+          "div",
+          "div",
+          "main"
+        ],
+        "sourcePixels": [
+          920,
+          2991
+        ],
+        "canvasBounds": [
+          296,
+          302.078125,
+          460,
+          1495.65625
+        ],
+        "effective": {
+          "frost": 0.18,
+          "depth": 12,
+          "refraction": 0.65,
+          "glint": 0.35,
+          "reflection": 0,
+          "adaptation": "off"
+        },
+        "center": [
+          250,
+          114,
+          55,
+          255
+        ]
+      },
+      "explicit": {
+        "viewport": [
+          1280,
+          900
+        ],
+        "dpr": 1,
+        "glass": [
+          484,
+          203.078125,
+          132,
+          132
+        ],
+        "engine": "webgl",
+        "selectedSource": "explicit canvas",
+        "actualSource": "canvas 920×2991",
+        "hitStack": [
+          "edinstvo-glass",
+          "canvas",
+          "div",
+          "div",
+          "main"
+        ],
+        "sourcePixels": [
+          920,
+          2991
+        ],
+        "canvasBounds": [
+          296,
+          88.078125,
+          460,
+          1495.65625
+        ],
+        "effective": {
+          "frost": 0.18,
+          "depth": 12,
+          "refraction": 0.65,
+          "glint": 0.35,
+          "reflection": 0,
+          "adaptation": "off"
+        },
+        "center": [
+          250,
+          114,
+          55,
+          255
+        ]
+      },
+      "clear": {
+        "viewport": [
+          1280,
+          900
+        ],
+        "dpr": 1,
+        "glass": [
+          484,
+          203.078125,
+          132,
+          132
+        ],
+        "engine": "webgl",
+        "selectedSource": "auto",
+        "actualSource": "canvas 920×2991",
+        "hitStack": [
+          "edinstvo-glass",
+          "canvas",
+          "div",
+          "div",
+          "main"
+        ],
+        "sourcePixels": [
+          920,
+          2991
+        ],
+        "canvasBounds": [
+          296,
+          88.078125,
+          460,
+          1495.65625
+        ],
+        "effective": {
+          "frost": 0,
+          "depth": 13,
+          "refraction": 0.96,
+          "glint": 0.6,
+          "reflection": 0.15,
+          "adaptation": "off"
+        },
+        "center": [
+          243,
+          106,
+          46,
+          255
+        ]
+      }
+    }
+  }
+}

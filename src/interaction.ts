@@ -301,19 +301,19 @@ export class Shape {
     this.element.style.setProperty("--glass-scale", swell.toFixed(4));
     const cap = Math.min(halfW, halfH);
     const radii: Radii = [
-      Math.min(this.radii[0], cap),
-      Math.min(this.radii[1], cap),
-      Math.min(this.radii[2], cap),
-      Math.min(this.radii[3], cap),
+      Math.min(this.radii[0] * scale, cap),
+      Math.min(this.radii[1] * scale, cap),
+      Math.min(this.radii[2] * scale, cap),
+      Math.min(this.radii[3] * scale, cap),
     ];
     return {
       x: this.x.value + this.dragX.value,
       y: this.y.value + this.dragY.value,
       halfW,
       halfH,
-      radius: Math.min(this.radius, cap),
+      radius: Math.min(this.radius * scale, cap),
       radii,
-      join: merge,
+      join: merge * scale,
       geometry: this.geometry,
       aspect: this.aspect,
       tint: this.tint,

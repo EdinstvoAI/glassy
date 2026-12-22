@@ -1,0 +1,3027 @@
+{
+  "browser": "158.0.8127.89",
+  "scenes": [
+    {
+      "file": "dpr1-grid-1.1.4-1.1.5.jpg",
+      "left": "1.1.4",
+      "right": "1.1.5",
+      "sides": [
+        {
+          "background": "grid",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 40.37,
+            "edgeDelta": 41.23,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 40.52,
+            "edgeDelta": 57.3,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "displacement": {
+            "capsule": {
+              "maxEdgeCssPx": 0.37,
+              "centerCssPx": 0.03
+            },
+            "panel": {
+              "maxEdgeCssPx": 0.41,
+              "centerCssPx": 0.03
+            }
+          }
+        },
+        {
+          "background": "grid",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 40.37,
+            "edgeDelta": 41.23,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 40.52,
+            "edgeDelta": 57.3,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "displacement": {
+            "capsule": {
+              "maxEdgeCssPx": 0.49,
+              "centerCssPx": 0.03
+            },
+            "panel": {
+              "maxEdgeCssPx": 0.52,
+              "centerCssPx": 0.03
+            }
+          }
+        }
+      ]
+    },
+    {
+      "file": "dpr1-grid-1.1.6-native.jpg",
+      "left": "1.1.6",
+      "right": "native",
+      "sides": [
+        {
+          "background": "grid",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 17.72,
+            "edgeDelta": 20.95,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 21.87,
+            "edgeDelta": 30.03,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "displacement": {
+            "capsule": {
+              "maxEdgeCssPx": 5.59,
+              "centerCssPx": 0.1
+            },
+            "panel": {
+              "maxEdgeCssPx": 5.65,
+              "centerCssPx": 0.1
+            }
+          }
+        },
+        {
+          "background": "grid",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 17.72,
+            "edgeDelta": 20.95,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 21.87,
+            "edgeDelta": 30.03,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "displacement": {
+            "capsule": {
+              "maxEdgeCssPx": 5.59,
+              "centerCssPx": 0.1
+            },
+            "panel": {
+              "maxEdgeCssPx": 5.65,
+              "centerCssPx": 0.1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "file": "dpr1-grid-1.1.4-fixed-1.1.5-fixed.jpg",
+      "left": "1.1.4-fixed",
+      "right": "1.1.5-fixed",
+      "sides": [
+        {
+          "background": "grid",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 17.73,
+            "edgeDelta": 21.66,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 21.87,
+            "edgeDelta": 30.37,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "displacement": {
+            "capsule": {
+              "maxEdgeCssPx": 3.99,
+              "centerCssPx": 0.1
+            },
+            "panel": {
+              "maxEdgeCssPx": 4.02,
+              "centerCssPx": 0.1
+            }
+          }
+        },
+        {
+          "background": "grid",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 17.73,
+            "edgeDelta": 21.57,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 21.87,
+            "edgeDelta": 30.46,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "displacement": {
+            "capsule": {
+              "maxEdgeCssPx": 5.59,
+              "centerCssPx": 0.1
+            },
+            "panel": {
+              "maxEdgeCssPx": 5.65,
+              "centerCssPx": 0.1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "file": "dpr1-grid-1.1.6-fixed-fixed.jpg",
+      "left": "1.1.6-fixed",
+      "right": "fixed",
+      "sides": [
+        {
+          "background": "grid",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 17.72,
+            "edgeDelta": 20.95,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 21.87,
+            "edgeDelta": 30.03,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "displacement": {
+            "capsule": {
+              "maxEdgeCssPx": 5.59,
+              "centerCssPx": 0.1
+            },
+            "panel": {
+              "maxEdgeCssPx": 5.65,
+              "centerCssPx": 0.1
+            }
+          }
+        },
+        {
+          "background": "grid",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 17.72,
+            "edgeDelta": 20.95,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 21.87,
+            "edgeDelta": 30.03,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "displacement": {
+            "capsule": {
+              "maxEdgeCssPx": 5.59,
+              "centerCssPx": 0.1
+            },
+            "panel": {
+              "maxEdgeCssPx": 5.65,
+              "centerCssPx": 0.1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "file": "dpr1-grid-regular-clear.jpg",
+      "left": "regular",
+      "right": "clear",
+      "sides": [
+        {
+          "background": "grid",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0.09417257180966049,
+              "depth": 14,
+              "refraction": 0.88,
+              "glint": 0.55,
+              "reflection": 0.18,
+              "adaptation": "full"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 12.83,
+            "edgeDelta": 15.23,
+            "foreground": "rgb(0, 0, 0)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0.09598039077300186,
+              "depth": 14,
+              "refraction": 0.88,
+              "glint": 0.55,
+              "reflection": 0.18,
+              "adaptation": "full"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 24.21,
+            "edgeDelta": 36.02,
+            "foreground": "rgb(0, 0, 0)"
+          },
+          "displacement": {
+            "capsule": {
+              "maxEdgeCssPx": 11.34,
+              "centerCssPx": 0.13
+            },
+            "panel": {
+              "maxEdgeCssPx": 11.58,
+              "centerCssPx": 0.13
+            }
+          }
+        },
+        {
+          "background": "grid",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0,
+              "depth": 13,
+              "refraction": 0.96,
+              "glint": 0.6,
+              "reflection": 0.15,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 4.99,
+            "edgeDelta": 8.51,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0,
+              "depth": 13,
+              "refraction": 0.96,
+              "glint": 0.6,
+              "reflection": 0.15,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 5.2,
+            "edgeDelta": 29.27,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "displacement": {
+            "capsule": {
+              "maxEdgeCssPx": 14.2,
+              "centerCssPx": 0.14
+            },
+            "panel": {
+              "maxEdgeCssPx": 14.37,
+              "centerCssPx": 0.14
+            }
+          }
+        }
+      ]
+    },
+    {
+      "left": "1.1.4",
+      "right": "1.1.5",
+      "sides": [
+        {
+          "background": "light",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 1,
+            "centerDelta": 15.81,
+            "edgeDelta": 15.85,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0.9002,
+            "centerDelta": 23.64,
+            "edgeDelta": 50.01,
+            "foreground": "rgb(20, 23, 26)"
+          }
+        },
+        {
+          "background": "light",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 1,
+            "centerDelta": 15.81,
+            "edgeDelta": 15.85,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0.9002,
+            "centerDelta": 23.64,
+            "edgeDelta": 50.01,
+            "foreground": "rgb(20, 23, 26)"
+          }
+        }
+      ]
+    },
+    {
+      "left": "1.1.6",
+      "right": "native",
+      "sides": [
+        {
+          "background": "light",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0.0733,
+            "centerDelta": 7.4,
+            "edgeDelta": 10,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0.0025,
+            "centerDelta": 10.2,
+            "edgeDelta": 30.83,
+            "foreground": "rgb(20, 23, 26)"
+          }
+        },
+        {
+          "background": "light",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0.0733,
+            "centerDelta": 7.4,
+            "edgeDelta": 10,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0.0025,
+            "centerDelta": 10.2,
+            "edgeDelta": 30.83,
+            "foreground": "rgb(20, 23, 26)"
+          }
+        }
+      ]
+    },
+    {
+      "left": "1.1.4-fixed",
+      "right": "1.1.5-fixed",
+      "sides": [
+        {
+          "background": "light",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0.0763,
+            "centerDelta": 7.4,
+            "edgeDelta": 10.06,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0.0031,
+            "centerDelta": 10.2,
+            "edgeDelta": 31.05,
+            "foreground": "rgb(20, 23, 26)"
+          }
+        },
+        {
+          "background": "light",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0.0763,
+            "centerDelta": 7.4,
+            "edgeDelta": 10.06,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0.0033,
+            "centerDelta": 10.2,
+            "edgeDelta": 31.03,
+            "foreground": "rgb(20, 23, 26)"
+          }
+        }
+      ]
+    },
+    {
+      "left": "1.1.6-fixed",
+      "right": "fixed",
+      "sides": [
+        {
+          "background": "light",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0.0733,
+            "centerDelta": 7.4,
+            "edgeDelta": 10,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0.0025,
+            "centerDelta": 10.2,
+            "edgeDelta": 30.83,
+            "foreground": "rgb(20, 23, 26)"
+          }
+        },
+        {
+          "background": "light",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0.0733,
+            "centerDelta": 7.4,
+            "edgeDelta": 10,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0.0025,
+            "centerDelta": 10.2,
+            "edgeDelta": 30.83,
+            "foreground": "rgb(20, 23, 26)"
+          }
+        }
+      ]
+    },
+    {
+      "file": "dpr1-light-regular-clear.jpg",
+      "left": "regular",
+      "right": "clear",
+      "sides": [
+        {
+          "background": "light",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0.09140088233269951,
+              "depth": 14,
+              "refraction": 0.88,
+              "glint": 0.55,
+              "reflection": 0.18,
+              "adaptation": "full"
+            },
+            "clippedWhite": 0.0082,
+            "centerDelta": 4.1,
+            "edgeDelta": 7.54,
+            "foreground": "rgb(0, 0, 0)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0.1114420297403178,
+              "depth": 14,
+              "refraction": 0.88,
+              "glint": 0.55,
+              "reflection": 0.18,
+              "adaptation": "full"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 7.49,
+            "edgeDelta": 31.53,
+            "foreground": "rgb(0, 0, 0)"
+          }
+        },
+        {
+          "background": "light",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0,
+              "depth": 13,
+              "refraction": 0.96,
+              "glint": 0.6,
+              "reflection": 0.15,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0.0052,
+            "centerDelta": 1.61,
+            "edgeDelta": 6.54,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0,
+              "depth": 13,
+              "refraction": 0.96,
+              "glint": 0.6,
+              "reflection": 0.15,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0.0012,
+            "centerDelta": 1.93,
+            "edgeDelta": 28.34,
+            "foreground": "rgb(20, 23, 26)"
+          }
+        }
+      ]
+    },
+    {
+      "left": "1.1.4",
+      "right": "1.1.5",
+      "sides": [
+        {
+          "background": "dark",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 51.18,
+            "edgeDelta": 52.78,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 44.7,
+            "edgeDelta": 64.77,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        },
+        {
+          "background": "dark",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 51.18,
+            "edgeDelta": 52.78,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 44.7,
+            "edgeDelta": 64.77,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        }
+      ]
+    },
+    {
+      "left": "1.1.6",
+      "right": "native",
+      "sides": [
+        {
+          "background": "dark",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 18.16,
+            "edgeDelta": 22.29,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 20.32,
+            "edgeDelta": 35.95,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        },
+        {
+          "background": "dark",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 18.16,
+            "edgeDelta": 22.29,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 20.32,
+            "edgeDelta": 35.95,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        }
+      ]
+    },
+    {
+      "left": "1.1.4-fixed",
+      "right": "1.1.5-fixed",
+      "sides": [
+        {
+          "background": "dark",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 18.16,
+            "edgeDelta": 23.26,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 20.32,
+            "edgeDelta": 36.02,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        },
+        {
+          "background": "dark",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 18.16,
+            "edgeDelta": 23.18,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 20.32,
+            "edgeDelta": 36.1,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        }
+      ]
+    },
+    {
+      "left": "1.1.6-fixed",
+      "right": "fixed",
+      "sides": [
+        {
+          "background": "dark",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 18.16,
+            "edgeDelta": 22.29,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 20.32,
+            "edgeDelta": 35.95,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        },
+        {
+          "background": "dark",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 18.16,
+            "edgeDelta": 22.29,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 20.32,
+            "edgeDelta": 35.95,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        }
+      ]
+    },
+    {
+      "file": "dpr1-dark-regular-clear.jpg",
+      "left": "regular",
+      "right": "clear",
+      "sides": [
+        {
+          "background": "dark",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0.08099356444461212,
+              "depth": 14,
+              "refraction": 0.88,
+              "glint": 0.55,
+              "reflection": 0.18,
+              "adaptation": "full"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 11.74,
+            "edgeDelta": 14.34,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0.10238896958192906,
+              "depth": 14,
+              "refraction": 0.88,
+              "glint": 0.55,
+              "reflection": 0.18,
+              "adaptation": "full"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 19.28,
+            "edgeDelta": 36.05,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        },
+        {
+          "background": "dark",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0,
+              "depth": 13,
+              "refraction": 0.96,
+              "glint": 0.6,
+              "reflection": 0.15,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 2.09,
+            "edgeDelta": 6.93,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0,
+              "depth": 13,
+              "refraction": 0.96,
+              "glint": 0.6,
+              "reflection": 0.15,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0.0001,
+            "centerDelta": 2.95,
+            "edgeDelta": 29.83,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        }
+      ]
+    },
+    {
+      "left": "1.1.4",
+      "right": "1.1.5",
+      "sides": [
+        {
+          "background": "photo",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0.0007,
+            "centerDelta": 49,
+            "edgeDelta": 54.15,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 55.29,
+            "edgeDelta": 60.84,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        },
+        {
+          "background": "photo",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0.0007,
+            "centerDelta": 49,
+            "edgeDelta": 54.15,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 55.29,
+            "edgeDelta": 60.84,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        }
+      ]
+    },
+    {
+      "left": "1.1.6",
+      "right": "native",
+      "sides": [
+        {
+          "background": "photo",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 17.21,
+            "edgeDelta": 22.92,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 27.66,
+            "edgeDelta": 33.24,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        },
+        {
+          "background": "photo",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 17.21,
+            "edgeDelta": 22.92,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 27.66,
+            "edgeDelta": 33.24,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        }
+      ]
+    },
+    {
+      "left": "1.1.4-fixed",
+      "right": "1.1.5-fixed",
+      "sides": [
+        {
+          "background": "photo",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0.0007,
+            "centerDelta": 17.21,
+            "edgeDelta": 23.65,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 27.67,
+            "edgeDelta": 33.56,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        },
+        {
+          "background": "photo",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0.0007,
+            "centerDelta": 17.21,
+            "edgeDelta": 23.6,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 27.67,
+            "edgeDelta": 33.6,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        }
+      ]
+    },
+    {
+      "left": "1.1.6-fixed",
+      "right": "fixed",
+      "sides": [
+        {
+          "background": "photo",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 17.21,
+            "edgeDelta": 22.92,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 27.66,
+            "edgeDelta": 33.24,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        },
+        {
+          "background": "photo",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 17.21,
+            "edgeDelta": 22.92,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 27.66,
+            "edgeDelta": 33.24,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        }
+      ]
+    },
+    {
+      "file": "dpr1-photo-regular-clear.jpg",
+      "left": "regular",
+      "right": "clear",
+      "sides": [
+        {
+          "background": "photo",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0.10083566505133362,
+              "depth": 14,
+              "refraction": 0.88,
+              "glint": 0.55,
+              "reflection": 0.18,
+              "adaptation": "full"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 13.83,
+            "edgeDelta": 21.95,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0.12155045574959189,
+              "depth": 14,
+              "refraction": 0.88,
+              "glint": 0.55,
+              "reflection": 0.18,
+              "adaptation": "full"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 25.32,
+            "edgeDelta": 33.22,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        },
+        {
+          "background": "photo",
+          "dpr": 1,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0,
+              "depth": 13,
+              "refraction": 0.96,
+              "glint": 0.6,
+              "reflection": 0.15,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 3.11,
+            "edgeDelta": 27.36,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 570×900",
+            "material": {
+              "frost": 0,
+              "depth": 13,
+              "refraction": 0.96,
+              "glint": 0.6,
+              "reflection": 0.15,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0.0005,
+            "centerDelta": 3.54,
+            "edgeDelta": 42.56,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        }
+      ]
+    },
+    {
+      "dpr": 1,
+      "performance": [
+        {
+          "samples": 29,
+          "medianDrawMs": 0.10000002384185791,
+          "p90DrawMs": 2.100000023841858
+        },
+        {
+          "samples": 29,
+          "medianDrawMs": 0.09999990463256836,
+          "p90DrawMs": 4.299999952316284
+        }
+      ],
+      "order": [
+        "1.1.6",
+        "regular"
+      ]
+    },
+    {
+      "file": "dpr2-grid-1.1.4-1.1.5.jpg",
+      "left": "1.1.4",
+      "right": "1.1.5",
+      "sides": [
+        {
+          "background": "grid",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 40.7,
+            "edgeDelta": 39.16,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0.0002,
+            "centerDelta": 41.09,
+            "edgeDelta": 56.54,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "displacement": {
+            "capsule": {
+              "maxEdgeCssPx": 0.4,
+              "centerCssPx": 0.03
+            },
+            "panel": {
+              "maxEdgeCssPx": 0.4,
+              "centerCssPx": 0.03
+            }
+          }
+        },
+        {
+          "background": "grid",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 40.7,
+            "edgeDelta": 39.17,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0.0002,
+            "centerDelta": 41.09,
+            "edgeDelta": 56.54,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "displacement": {
+            "capsule": {
+              "maxEdgeCssPx": 0.64,
+              "centerCssPx": 0.03
+            },
+            "panel": {
+              "maxEdgeCssPx": 0.67,
+              "centerCssPx": 0.03
+            }
+          }
+        }
+      ]
+    },
+    {
+      "file": "dpr2-grid-1.1.6-native.jpg",
+      "left": "1.1.6",
+      "right": "native",
+      "sides": [
+        {
+          "background": "grid",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 18.55,
+            "edgeDelta": 21.66,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 21.6,
+            "edgeDelta": 30.29,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "displacement": {
+            "capsule": {
+              "maxEdgeCssPx": 6.61,
+              "centerCssPx": 0.1
+            },
+            "panel": {
+              "maxEdgeCssPx": 6.85,
+              "centerCssPx": 0.1
+            }
+          }
+        },
+        {
+          "background": "grid",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 18.55,
+            "edgeDelta": 21.66,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 21.6,
+            "edgeDelta": 30.29,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "displacement": {
+            "capsule": {
+              "maxEdgeCssPx": 6.61,
+              "centerCssPx": 0.1
+            },
+            "panel": {
+              "maxEdgeCssPx": 6.85,
+              "centerCssPx": 0.1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "file": "dpr2-grid-1.1.4-fixed-1.1.5-fixed.jpg",
+      "left": "1.1.4-fixed",
+      "right": "1.1.5-fixed",
+      "sides": [
+        {
+          "background": "grid",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 18.55,
+            "edgeDelta": 22.34,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 21.6,
+            "edgeDelta": 30.71,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "displacement": {
+            "capsule": {
+              "maxEdgeCssPx": 4.1,
+              "centerCssPx": 0.1
+            },
+            "panel": {
+              "maxEdgeCssPx": 4.11,
+              "centerCssPx": 0.1
+            }
+          }
+        },
+        {
+          "background": "grid",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 18.55,
+            "edgeDelta": 22.33,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 21.6,
+            "edgeDelta": 30.77,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "displacement": {
+            "capsule": {
+              "maxEdgeCssPx": 6.61,
+              "centerCssPx": 0.1
+            },
+            "panel": {
+              "maxEdgeCssPx": 6.85,
+              "centerCssPx": 0.1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "file": "dpr2-grid-1.1.6-fixed-fixed.jpg",
+      "left": "1.1.6-fixed",
+      "right": "fixed",
+      "sides": [
+        {
+          "background": "grid",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 18.55,
+            "edgeDelta": 21.66,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 21.6,
+            "edgeDelta": 30.29,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "displacement": {
+            "capsule": {
+              "maxEdgeCssPx": 6.61,
+              "centerCssPx": 0.1
+            },
+            "panel": {
+              "maxEdgeCssPx": 6.85,
+              "centerCssPx": 0.1
+            }
+          }
+        },
+        {
+          "background": "grid",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 18.55,
+            "edgeDelta": 21.66,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 21.6,
+            "edgeDelta": 30.29,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "displacement": {
+            "capsule": {
+              "maxEdgeCssPx": 6.61,
+              "centerCssPx": 0.1
+            },
+            "panel": {
+              "maxEdgeCssPx": 6.85,
+              "centerCssPx": 0.1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "file": "dpr2-grid-regular-clear.jpg",
+      "left": "regular",
+      "right": "clear",
+      "sides": [
+        {
+          "background": "grid",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0.09301571940597902,
+              "depth": 14,
+              "refraction": 0.88,
+              "glint": 0.55,
+              "reflection": 0.18,
+              "adaptation": "full"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 10.93,
+            "edgeDelta": 16.04,
+            "foreground": "rgb(0, 0, 0)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0.09556636756849932,
+              "depth": 14,
+              "refraction": 0.88,
+              "glint": 0.55,
+              "reflection": 0.18,
+              "adaptation": "full"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 21.98,
+            "edgeDelta": 35,
+            "foreground": "rgb(0, 0, 0)"
+          },
+          "displacement": {
+            "capsule": {
+              "maxEdgeCssPx": 13.11,
+              "centerCssPx": 0.13
+            },
+            "panel": {
+              "maxEdgeCssPx": 13.49,
+              "centerCssPx": 0.13
+            }
+          }
+        },
+        {
+          "background": "grid",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0,
+              "depth": 13,
+              "refraction": 0.96,
+              "glint": 0.6,
+              "reflection": 0.15,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 5.02,
+            "edgeDelta": 12.92,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0,
+              "depth": 13,
+              "refraction": 0.96,
+              "glint": 0.6,
+              "reflection": 0.15,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 5.26,
+            "edgeDelta": 36.3,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "displacement": {
+            "capsule": {
+              "maxEdgeCssPx": 16.3,
+              "centerCssPx": 0.14
+            },
+            "panel": {
+              "maxEdgeCssPx": 16.62,
+              "centerCssPx": 0.14
+            }
+          }
+        }
+      ]
+    },
+    {
+      "left": "1.1.4",
+      "right": "1.1.5",
+      "sides": [
+        {
+          "background": "light",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 1,
+            "centerDelta": 15.81,
+            "edgeDelta": 17.86,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0.902,
+            "centerDelta": 23.35,
+            "edgeDelta": 48.18,
+            "foreground": "rgb(20, 23, 26)"
+          }
+        },
+        {
+          "background": "light",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 1,
+            "centerDelta": 15.81,
+            "edgeDelta": 17.86,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0.902,
+            "centerDelta": 23.35,
+            "edgeDelta": 48.18,
+            "foreground": "rgb(20, 23, 26)"
+          }
+        }
+      ]
+    },
+    {
+      "left": "1.1.6",
+      "right": "native",
+      "sides": [
+        {
+          "background": "light",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0.0683,
+            "centerDelta": 6.92,
+            "edgeDelta": 11.48,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0.003,
+            "centerDelta": 9.92,
+            "edgeDelta": 30.49,
+            "foreground": "rgb(20, 23, 26)"
+          }
+        },
+        {
+          "background": "light",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0.0683,
+            "centerDelta": 6.92,
+            "edgeDelta": 11.48,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0.003,
+            "centerDelta": 9.92,
+            "edgeDelta": 30.49,
+            "foreground": "rgb(20, 23, 26)"
+          }
+        }
+      ]
+    },
+    {
+      "left": "1.1.4-fixed",
+      "right": "1.1.5-fixed",
+      "sides": [
+        {
+          "background": "light",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0.0696,
+            "centerDelta": 6.92,
+            "edgeDelta": 11.58,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0.0038,
+            "centerDelta": 9.93,
+            "edgeDelta": 30.72,
+            "foreground": "rgb(20, 23, 26)"
+          }
+        },
+        {
+          "background": "light",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0.07,
+            "centerDelta": 6.92,
+            "edgeDelta": 11.62,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0.0038,
+            "centerDelta": 9.93,
+            "edgeDelta": 30.65,
+            "foreground": "rgb(20, 23, 26)"
+          }
+        }
+      ]
+    },
+    {
+      "left": "1.1.6-fixed",
+      "right": "fixed",
+      "sides": [
+        {
+          "background": "light",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0.0683,
+            "centerDelta": 6.92,
+            "edgeDelta": 11.48,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0.003,
+            "centerDelta": 9.92,
+            "edgeDelta": 30.49,
+            "foreground": "rgb(20, 23, 26)"
+          }
+        },
+        {
+          "background": "light",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0.0683,
+            "centerDelta": 6.92,
+            "edgeDelta": 11.48,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0.003,
+            "centerDelta": 9.92,
+            "edgeDelta": 30.49,
+            "foreground": "rgb(20, 23, 26)"
+          }
+        }
+      ]
+    },
+    {
+      "file": "dpr2-light-regular-clear.jpg",
+      "left": "regular",
+      "right": "clear",
+      "sides": [
+        {
+          "background": "light",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0.08991811560032296,
+              "depth": 14,
+              "refraction": 0.88,
+              "glint": 0.55,
+              "reflection": 0.18,
+              "adaptation": "full"
+            },
+            "clippedWhite": 0.0097,
+            "centerDelta": 4.15,
+            "edgeDelta": 8.38,
+            "foreground": "rgb(0, 0, 0)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0.10987559645636842,
+              "depth": 14,
+              "refraction": 0.88,
+              "glint": 0.55,
+              "reflection": 0.18,
+              "adaptation": "full"
+            },
+            "clippedWhite": 0.0003,
+            "centerDelta": 7.37,
+            "edgeDelta": 29.69,
+            "foreground": "rgb(0, 0, 0)"
+          }
+        },
+        {
+          "background": "light",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0,
+              "depth": 13,
+              "refraction": 0.96,
+              "glint": 0.6,
+              "reflection": 0.15,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0.0067,
+            "centerDelta": 1.65,
+            "edgeDelta": 7.69,
+            "foreground": "rgb(20, 23, 26)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0,
+              "depth": 13,
+              "refraction": 0.96,
+              "glint": 0.6,
+              "reflection": 0.15,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0.0019,
+            "centerDelta": 2.02,
+            "edgeDelta": 32.17,
+            "foreground": "rgb(20, 23, 26)"
+          }
+        }
+      ]
+    },
+    {
+      "left": "1.1.4",
+      "right": "1.1.5",
+      "sides": [
+        {
+          "background": "dark",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 52.14,
+            "edgeDelta": 50.63,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 46.67,
+            "edgeDelta": 65.18,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        },
+        {
+          "background": "dark",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 52.14,
+            "edgeDelta": 50.64,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 46.67,
+            "edgeDelta": 65.19,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        }
+      ]
+    },
+    {
+      "left": "1.1.6",
+      "right": "native",
+      "sides": [
+        {
+          "background": "dark",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 18.94,
+            "edgeDelta": 21.81,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0.0001,
+            "centerDelta": 20.12,
+            "edgeDelta": 36.56,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        },
+        {
+          "background": "dark",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 18.94,
+            "edgeDelta": 21.81,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0.0001,
+            "centerDelta": 20.12,
+            "edgeDelta": 36.56,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        }
+      ]
+    },
+    {
+      "left": "1.1.4-fixed",
+      "right": "1.1.5-fixed",
+      "sides": [
+        {
+          "background": "dark",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 18.95,
+            "edgeDelta": 22.81,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0.0002,
+            "centerDelta": 20.12,
+            "edgeDelta": 36.67,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        },
+        {
+          "background": "dark",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 18.95,
+            "edgeDelta": 22.79,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0.0003,
+            "centerDelta": 20.13,
+            "edgeDelta": 36.77,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        }
+      ]
+    },
+    {
+      "left": "1.1.6-fixed",
+      "right": "fixed",
+      "sides": [
+        {
+          "background": "dark",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 18.94,
+            "edgeDelta": 21.81,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0.0001,
+            "centerDelta": 20.12,
+            "edgeDelta": 36.56,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        },
+        {
+          "background": "dark",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 18.94,
+            "edgeDelta": 21.81,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0.0001,
+            "centerDelta": 20.12,
+            "edgeDelta": 36.56,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        }
+      ]
+    },
+    {
+      "file": "dpr2-dark-regular-clear.jpg",
+      "left": "regular",
+      "right": "clear",
+      "sides": [
+        {
+          "background": "dark",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0.08059765602203642,
+              "depth": 14,
+              "refraction": 0.88,
+              "glint": 0.55,
+              "reflection": 0.18,
+              "adaptation": "full"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 9.26,
+            "edgeDelta": 13.77,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0.1027299113403517,
+              "depth": 14,
+              "refraction": 0.88,
+              "glint": 0.55,
+              "reflection": 0.18,
+              "adaptation": "full"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 17.59,
+            "edgeDelta": 33.56,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        },
+        {
+          "background": "dark",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0,
+              "depth": 13,
+              "refraction": 0.96,
+              "glint": 0.6,
+              "reflection": 0.15,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 2.1,
+            "edgeDelta": 10.62,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0,
+              "depth": 13,
+              "refraction": 0.96,
+              "glint": 0.6,
+              "reflection": 0.15,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0.0002,
+            "centerDelta": 3,
+            "edgeDelta": 36.74,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        }
+      ]
+    },
+    {
+      "left": "1.1.4",
+      "right": "1.1.5",
+      "sides": [
+        {
+          "background": "photo",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0.0009,
+            "centerDelta": 48.33,
+            "edgeDelta": 54.19,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0.0002,
+            "centerDelta": 55.27,
+            "edgeDelta": 60.49,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        },
+        {
+          "background": "photo",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0.0009,
+            "centerDelta": 48.33,
+            "edgeDelta": 54.19,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0.0002,
+            "centerDelta": 55.27,
+            "edgeDelta": 60.5,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        }
+      ]
+    },
+    {
+      "left": "1.1.6",
+      "right": "native",
+      "sides": [
+        {
+          "background": "photo",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 17.28,
+            "edgeDelta": 23.43,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 28.27,
+            "edgeDelta": 32.19,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        },
+        {
+          "background": "photo",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 17.28,
+            "edgeDelta": 23.43,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 28.27,
+            "edgeDelta": 32.19,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        }
+      ]
+    },
+    {
+      "left": "1.1.4-fixed",
+      "right": "1.1.5-fixed",
+      "sides": [
+        {
+          "background": "photo",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0.0009,
+            "centerDelta": 17.28,
+            "edgeDelta": 24.28,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0.0002,
+            "centerDelta": 28.27,
+            "edgeDelta": 32.6,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        },
+        {
+          "background": "photo",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0.0009,
+            "centerDelta": 17.28,
+            "edgeDelta": 24.23,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 28.27,
+            "edgeDelta": 32.61,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        }
+      ]
+    },
+    {
+      "left": "1.1.6-fixed",
+      "right": "fixed",
+      "sides": [
+        {
+          "background": "photo",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 17.28,
+            "edgeDelta": 23.43,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": null,
+            "clippedWhite": 0,
+            "centerDelta": 28.27,
+            "edgeDelta": 32.19,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        },
+        {
+          "background": "photo",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 17.28,
+            "edgeDelta": 23.43,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0.18,
+              "depth": 12,
+              "refraction": 0.65,
+              "glint": 0.35,
+              "reflection": 0,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 28.27,
+            "edgeDelta": 32.19,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        }
+      ]
+    },
+    {
+      "file": "dpr2-photo-regular-clear.jpg",
+      "left": "regular",
+      "right": "clear",
+      "sides": [
+        {
+          "background": "photo",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0.10151450445469115,
+              "depth": 14,
+              "refraction": 0.88,
+              "glint": 0.55,
+              "reflection": 0.18,
+              "adaptation": "full"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 12.19,
+            "edgeDelta": 22.38,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0.12325270618478973,
+              "depth": 14,
+              "refraction": 0.88,
+              "glint": 0.55,
+              "reflection": 0.18,
+              "adaptation": "full"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 24.39,
+            "edgeDelta": 31.3,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        },
+        {
+          "background": "photo",
+          "dpr": 2,
+          "viewport": [
+            570,
+            523
+          ],
+          "capsule": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0,
+              "depth": 13,
+              "refraction": 0.96,
+              "glint": 0.6,
+              "reflection": 0.15,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0,
+            "centerDelta": 3.25,
+            "edgeDelta": 27.87,
+            "foreground": "rgb(255, 255, 255)"
+          },
+          "panel": {
+            "engine": "webgl",
+            "source": "canvas 1140×1800",
+            "material": {
+              "frost": 0,
+              "depth": 13,
+              "refraction": 0.96,
+              "glint": 0.6,
+              "reflection": 0.15,
+              "adaptation": "off"
+            },
+            "clippedWhite": 0.001,
+            "centerDelta": 3.61,
+            "edgeDelta": 41.89,
+            "foreground": "rgb(255, 255, 255)"
+          }
+        }
+      ]
+    },
+    {
+      "dpr": 2,
+      "performance": [
+        {
+          "samples": 29,
+          "medianDrawMs": 0.19999992847442627,
+          "p90DrawMs": 4
+        },
+        {
+          "samples": 29,
+          "medianDrawMs": 0.20000004768371582,
+          "p90DrawMs": 9.799999952316284
+        }
+      ],
+      "order": [
+        "1.1.6",
+        "regular"
+      ]
+    }
+  ]
+}

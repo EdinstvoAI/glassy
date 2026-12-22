@@ -19,6 +19,11 @@ export interface GlassOptions {
 }
 
 const pad = 32;
+function appearanceRamp(value: number, end: number) {
+  const phase = Math.max(0, Math.min(1, value / end));
+  return phase * phase * (3 - 2 * phase);
+}
+
 const surfaces = new Set<GlassSurface>();
 let scene: MaterialLayer = {};
 let sceneMaterial: MaterialLayer = {};
@@ -91,22 +96,20 @@ function restyleAll() {
   for (const surface of surfaces) surface.restyle();
 }
 
-function onContextLost() {
-  for (const surface of surfaces) surface.markUnready();
-}
-
 function listen() {
   if (listening) return;
   listening = true;
   addEventListener("scroll", onScroll, { capture: true, passive: true });
   addEventListener("resize", nudgeAll, { passive: true });
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", restyleAll);
-  for (const query of ["(prefers-contrast: more)", "(prefers-reduced-transparency: reduce)", "(forced-colors: active)"]) matchMedia(query).addEventListener("change", restyleAll);
+  for (const query of ["(prefers-reduced-motion: reduce)", "(prefers-contrast: more)", "(prefers-reduced-transparency: reduce)", "(forced-colors: active)"]) matchMedia(query).addEventListener("change", restyleAll);
   new MutationObserver(restyleAll).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  if (Renderer.shared) {
-    Renderer.shared.onLost = onContextLost;
-    Renderer.shared.onRestore = restyleAll;
-  }
+  if (Renderer.shared) Renderer.shared.onContextChange = () => {
+    for (const surface of surfaces) {
+      surface.markUnready();
+      surface.retry();
+    }
+  };
 }
 
 export class GlassSurface {
@@ -116,13 +119,19 @@ export class GlassSurface {
   private visibility = new IntersectionObserver(([entry]) => {
     this.visible = entry.isIntersecting;
     if (this.visible) this.invalidate();
+    else this.finishAppearance();
   });
   private visible = true;
   private forced = true;
   private moved = false;
   private live = false;
   private connected = false;
-  private fallenBack = false;
+  private failed = false;
+  private retryCapture = false;
+  private readonly backdropReady = () => {
+    this.failed = false;
+    this.invalidate();
+  };
   private signature = "";
   private material = resolveMaterial();
   private lightColor: readonly [number, number, number] = [1, 1, 1];
@@ -152,19 +161,15 @@ export class GlassSurface {
 
   connect() {
     listen();
-    if (!Renderer.shared) {
-      this.fallBack();
-      return;
-    }
-    this.host.dataset.engine = "webgl";
-    delete this.host.dataset.glassReady;
     this.connected = true;
-    this.fallenBack = false;
+    this.diagnostic("glassFallback", "Waiting for the first frame.");
+    this.setEngine("css");
+    this.failed = false;
     surfaces.add(this);
     this.visibility.observe(this.host);
     if (!this.group) this.track(this.host);
-    if (this.options.appear) {
-      this.appear.value = 0;
+    if (this.options.appear && this.appear.target === 1) {
+      this.appear.snap(0);
       this.appear.target = 1;
     }
     this.restyle();
@@ -178,7 +183,8 @@ export class GlassSurface {
     this.host.style.removeProperty("--glass-foreground");
     delete this.host.dataset.glassContrast;
     this.connected = false;
-    this.fallenBack = false;
+    this.finishAppearance();
+    this.clearFrame();
     surfaces.delete(this);
     this.resize.disconnect();
     this.visibility.disconnect();
@@ -214,47 +220,61 @@ export class GlassSurface {
   }
 
   set(options: GlassOptions) {
+    if ("source" in options && options.source !== this.options.source) this.retry();
     this.options = { ...this.options, ...options };
-    if (this.connected) {
-      if (this.fallenBack && Renderer.shared) {
-        this.fallenBack = false;
-        surfaces.add(this);
-      }
-      this.restyle();
-    }
+    if (this.connected) this.restyle();
   }
 
   show() {
-    return this.fade(1);
+    return this.transitionTo(1);
   }
 
   hide() {
-    return this.fade(0);
+    return this.transitionTo(0);
   }
 
-  private fade(target: number) {
-    if (this.settle) {
-      const prev = this.settle;
-      this.settle = null;
-      prev();
-    }
+  private transitionTo(target: number) {
+    this.resolveAppearance();
     this.appear.target = target;
+    if (this.reduced || this.forcedColors || this.failed || !this.connected || !this.visible || this.appear.settled) {
+      this.finishAppearance();
+      this.invalidate();
+      return Promise.resolve();
+    }
     this.invalidate();
-    return new Promise<void>((resolve) => {
-      this.settle = resolve;
-    });
+    return new Promise<void>((resolve) => { this.settle = resolve; });
+  }
+
+  private resolveAppearance() {
+    this.settle?.();
+    this.settle = null;
+  }
+
+  private applyAppearance() {
+    const hidden = this.appear.settled && this.appear.target === 0;
+    this.host.toggleAttribute("data-glass-hidden", hidden);
+    const visibility = appearanceRamp(this.appear.value, 0.24).toFixed(3);
+    if (this.host.style.getPropertyValue("--glass-visibility") !== visibility) this.host.style.setProperty("--glass-visibility", visibility);
+  }
+
+  private finishAppearance() {
+    this.appear.snap(this.appear.target);
+    this.applyAppearance();
+    this.resolveAppearance();
   }
 
   invalidate() {
-    if (this.connected && this.fallenBack && Renderer.shared) {
-      this.fallenBack = false;
-      surfaces.add(this);
-    }
     this.forced = true;
-    wake();
+    if (this.connected) wake();
+  }
+
+  retry() {
+    this.retryCapture = true;
+    this.backdropReady();
   }
 
   nudge() {
+    if (this.failed || this.forcedColors) return;
     this.moved = true;
     wake();
   }
@@ -279,8 +299,10 @@ export class GlassSurface {
     this.material = resolveMaterial(stackLayers(sceneMaterial, scene, tokens as MaterialLayer, this.options.material));
     this.moreContrast = matchMedia("(prefers-contrast: more)").matches;
     this.reduceTransparency = matchMedia("(prefers-reduced-transparency: reduce)").matches;
-    this.forcedColors = matchMedia("(forced-colors: active)").matches;
-    this.canvas.hidden = this.forcedColors || this.fallenBack;
+    const forcedColors = matchMedia("(forced-colors: active)").matches;
+    if (forcedColors !== this.forcedColors) this.failed = false;
+    this.forcedColors = forcedColors;
+    if (forcedColors) this.fallBack("Forced colors are active.");
     if (this.material.adaptation === "off" || !this.material.adaptationStrength) {
       this.analyzer?.destroy(); this.analyzer = null;
       delete this.host.dataset.glassContrast;
@@ -300,7 +322,8 @@ export class GlassSurface {
     for (const shape of this.shapes.values()) {
       const { element } = shape;
       const cs = getComputedStyle(element);
-      shape.motion = this.reduced ? still : element === this.host ? base : resolveMotion(base, readMotion(element));
+      const motion = element === this.host ? base : resolveMotion(base, readMotion(element));
+      shape.motion = this.reduced ? { ...still, merge: motion.merge } : motion;
       shape.radius = cornerRadius(cs.borderTopLeftRadius, element.offsetWidth, element.offsetHeight);
       shape.radii = resolveRadii(
         [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius],
@@ -324,57 +347,62 @@ export class GlassSurface {
   }
 
   update(dt: number) {
-    if (this.forcedColors) return false;
-    if (!this.visible) return false;
+    if (!this.visible || this.forcedColors || this.failed) return false;
     if (!this.forced && !this.moved && !this.live && !this.moving) return false;
 
+    if (!Renderer.shared) {
+      this.fallBack("WebGL 2 is unavailable.");
+      return false;
+    }
     const rect = this.host.getBoundingClientRect();
     const grow = this.signature !== "";
     for (const shape of this.shapes.values()) {
       shape.read(shape.element.getBoundingClientRect(), this.moved, grow);
       shape.step(dt);
     }
+    const previousAppearance = this.appear.value;
     if (this.reduced) this.appear.snap(this.appear.target);
     else this.appear.step(dt);
-    this.host.style.setProperty("--glass-appear", this.appear.value.toFixed(3));
-    if (this.appear.settled && this.settle) {
-      this.settle();
-      this.settle = null;
-    }
+    this.applyAppearance();
+    const appearanceChanged = previousAppearance !== this.appear.value;
 
     const list = this.layout();
-    if (!list.length) return false;
-    let backdrop: Backdrop | null;
-    try {
-      backdrop = resolveBackdrop(this.host, rect, this.options.source ?? "auto", () => this.invalidate());
-    } catch (error) {
-      console.warn("@edinstvo/glass: can't read this backdrop, falling back to CSS.", error);
-      this.fallBack();
+    if (!list.length) {
+      this.finishAppearance();
       return false;
     }
-    if (!backdrop) return this.moving;
-    this.live = this.options.live ?? (backdrop.live && backdrop.image instanceof HTMLVideoElement);
-
-    const moving = this.moving;
-    const signature = `${rect.left},${rect.top},${rect.width},${rect.height},${backdrop.map.x},${backdrop.map.y},${backdrop.map.w},${backdrop.map.h},${backdrop.version ?? ""}`;
-    const skip = !this.forced && !moving && !this.live && signature === this.signature;
-    this.moved = false;
-    if (skip) return false;
-
-    try {
-      this.paint(backdrop, rect, list, dt);
-    } catch (error) {
-      console.warn("@edinstvo/glass: can't read this backdrop, falling back to CSS.", error);
-      this.fallBack();
-      return false;
-    }
+    const forced = this.forced;
     this.forced = false;
-    this.signature = signature;
+    let backdrop: Backdrop | null = null;
+    const retryCapture = this.retryCapture;
+    this.retryCapture = false;
+    try {
+      backdrop = resolveBackdrop(this.host, rect, this.options.source ?? "auto", this.backdropReady, retryCapture);
+      this.diagnostic("glassBackdrop", backdrop ? `${backdrop.kind} ${backdrop.width}×${backdrop.height}` : "");
+      if (!backdrop) {
+        this.fallBack("Waiting for the backdrop to load.");
+        return false;
+      }
+      this.live = this.options.live ?? (backdrop.live && backdrop.image instanceof HTMLVideoElement);
+      const moving = this.moving;
+      const signature = `${rect.left},${rect.top},${rect.width},${rect.height},${backdrop.map.x},${backdrop.map.y},${backdrop.map.w},${backdrop.map.h},${backdrop.version ?? ""}`;
+      this.moved = false;
+      if (!forced && !appearanceChanged && !moving && !this.live && signature === this.signature) return false;
+      this.paint(backdrop, rect, list, dt);
+      this.signature = signature;
+      delete this.host.dataset.glassFallback;
+      this.setEngine("webgl");
+      if (this.appear.settled) this.resolveAppearance();
+    } catch (error) {
+      if (!backdrop) this.diagnostic("glassBackdrop", "");
+      this.fallBack(error instanceof Error ? error.message : String(error));
+      return false;
+    }
     return this.moving || this.live;
   }
 
   private layout() {
-    const scale = 0.84 + 0.16 * this.appear.value;
+    const scale = 0.72 + 0.28 * Math.max(0, this.appear.value);
     const list: ShapeBox[] = [];
     for (const shape of this.shapes.values()) {
       const box = shape.box(scale);
@@ -414,7 +442,7 @@ export class GlassSurface {
       const f = other.frame!;
       context.drawImage(other.canvas, f.left - frame.left, f.top - frame.top, f.right - f.left, f.bottom - f.top);
     }
-    return { image: this.stack, width, height, live: true, map: { x: frame.left, y: frame.top, w: frame.right - frame.left, h: frame.bottom - frame.top } };
+    return { kind: backdrop.kind, image: this.stack, width, height, live: true, map: { x: frame.left, y: frame.top, w: frame.right - frame.left, h: frame.bottom - frame.top } };
   }
 
   private paint(source: Backdrop, rect: DOMRect, list: ShapeBox[], dt: number) {
@@ -517,7 +545,8 @@ export class GlassSurface {
       paths,
       count: list.length,
       peak: Math.max(peak, 1),
-      appear: Math.max(this.appear.value, 0),
+      lensing: appearanceRamp(this.appear.value, 1),
+      visibility: appearanceRamp(this.appear.value, 0.24),
       touch: [((shape?.touchX ?? 0) - left) * dpr, ((shape?.touchY ?? 0) - top) * dpr, strength],
       dpr,
       uvOrigin: origin,
@@ -527,34 +556,52 @@ export class GlassSurface {
       lightColor: this.lightColor,
       material,
     });
-    this.canvas.hidden = this.forcedColors;
-    this.host.dataset.engine = "webgl";
-    this.host.dataset.glassReady = "";
-    for (const element of this.shapes.keys()) {
-      element.dataset.engine = "webgl";
-      element.dataset.glassReady = "";
-    }
+    this.diagnostic("glassEffective", JSON.stringify({ frost: material.frost, depth: material.depth, refraction: material.refraction, glint: material.glint, reflection: material.reflection, adaptation: material.adaptation }));
     this.frame = frame;
     for (const other of surfaces) {
       if (other !== this && other.frame && overlap(other.frame, frame) && other.above(this)) other.invalidate();
     }
   }
 
-  private fallBack() {
+  private diagnostic(key: string, value: string) {
+    if (this.host.dataset[key] !== value) this.host.dataset[key] = value;
+  }
+
+  private clearFrame() {
+    const frame = this.frame;
+    this.frame = null;
+    this.signature = "";
+    if (!frame) return;
+    for (const other of surfaces) {
+      if (other !== this && other.frame && overlap(other.frame, frame) && other.above(this)) other.invalidate();
+    }
+  }
+
+  private setEngine(engine: "webgl" | "css") {
+    this.diagnostic("engine", engine);
+    if (engine === "webgl") this.host.dataset.glassReady = "";
+    else delete this.host.dataset.glassReady;
+    for (const element of this.shapes.keys()) {
+      if (element.dataset.engine !== engine) element.dataset.engine = engine;
+      if (engine === "webgl") element.dataset.glassReady = "";
+      else delete element.dataset.glassReady;
+    }
+    this.canvas.hidden = engine === "css";
+  }
+
+  private fallBack(reason: string) {
+    this.failed = true;
+    this.finishAppearance();
+    this.clearFrame();
     this.analyzer?.destroy(); this.analyzer = null;
     this.adaptationTransition = null; this.adaptationTarget = null; this.naturalForeground = null;
     delete this.host.dataset.glassAdapting;
     delete this.host.dataset.glassContrast;
+    delete this.host.dataset.glassEffective;
     delete this.host.dataset.glassReady;
     if (this.material.foreground === "auto") this.host.style.removeProperty("--glass-foreground");
-    this.host.dataset.engine = "css";
-    for (const element of this.shapes.keys()) {
-      element.dataset.engine = "css";
-      delete element.dataset.glassReady;
-    }
-    this.canvas.hidden = true;
-    this.fallenBack = true;
-    surfaces.delete(this);
+    this.diagnostic("glassFallback", reason);
+    this.setEngine("css");
   }
 }
 
@@ -572,7 +619,7 @@ export function attachGlass(host: HTMLElement, options: GlassOptions = {}) {
   surface.connect();
   return {
     set: (next: GlassOptions) => surface.set(next),
-    invalidate: () => surface.invalidate(),
+    invalidate: () => surface.retry(),
     show: () => surface.show(),
     hide: () => surface.hide(),
     destroy: () => {

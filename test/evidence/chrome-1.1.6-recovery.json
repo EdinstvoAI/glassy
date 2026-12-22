@@ -1,0 +1,21 @@
+{
+  "agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "webgl": true,
+  "notes": [
+    "Pixel checks request readable 2D canvases; WebGL rendering is unchanged.",
+    "@edinstvo/glass: can't read this backdrop, falling back to CSS. SyntaxError: Failed to execute 'querySelector' on 'Document': '[' is not a valid selector."
+  ],
+  "checks": {
+    "valid first source paints red in WebGL": true,
+    "invalid source switches to CSS and hides old canvas": true,
+    "retry keeps CSS until a new frame is drawn": false,
+    "corrected source paints blue without remounting": false,
+    "missing selector keeps CSS instead of a stale frame": false,
+    "explicit invalidate retries a repaired selector": false,
+    "auto reports a solid source even in WebGL": false,
+    "a failed DOM capture goes to CSS": false,
+    "explicit invalidate retries a previously failed DOM capture": false
+  },
+  "error": null,
+  "dpr": 1
+}

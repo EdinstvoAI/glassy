@@ -1,0 +1,4 @@
+{"kind":"no-build","blocked":false,"status":"WebGL · canvas 480×240","registered":true,"label":"Glass control","cssBackground":"rgba(0, 0, 0, 0)","foreground":"rgb(20, 26, 36)","canvas":[480,240],"lensAlpha":255,"hidden":false}
+{"kind":"no-build","blocked":true,"status":"CSS fallback · Check WebGL availability and image CORS.","registered":true,"label":"Glass control","cssBackground":"rgba(255, 255, 255, 0.9)","foreground":"rgb(20, 26, 36)","canvas":[480,240],"lensAlpha":0,"hidden":true}
+{"kind":"vite","blocked":false,"status":"WebGL · canvas 480×240","registered":true,"label":"Glass control","cssBackground":"rgba(0, 0, 0, 0)","foreground":"rgb(20, 26, 36)","canvas":[480,240],"lensAlpha":255,"hidden":false}
+{"kind":"vite","blocked":true,"status":"CSS fallback · Check WebGL availability and image CORS.","registered":true,"label":"Glass control","cssBackground":"rgba(255, 255, 255, 0.9)","foreground":"rgb(20, 26, 36)","canvas":[480,240],"lensAlpha":0,"hidden":true}

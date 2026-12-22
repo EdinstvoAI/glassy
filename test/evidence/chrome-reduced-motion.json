@@ -1,0 +1,19 @@
+{
+  "agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "webgl": true,
+  "notes": [
+    "Pixel checks request readable 2D canvases; WebGL rendering is unchanged."
+  ],
+  "checks": {
+    "hide promise settles at the hidden endpoint": true,
+    "show promise settles at the visible endpoint": true,
+    "reduced motion presents only fully formed frames": true,
+    "superseded show and hide promises all resolve": true,
+    "interruption leaves the capsule fully visible": true,
+    "settled appearance stops drawing": true,
+    "disconnect resolves pending appearance": true
+  },
+  "error": null,
+  "dpr": 1,
+  "browserVersion": "158.0.8127.108"
+}

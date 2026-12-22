@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glass test scene</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.35 "Helvetica Neue", Arial, sans-serif; background: #17191c; color: #14171a; }
+  body[data-backdrop="dark"], body[data-backdrop="photo"] { color: #fff; }
+  canvas { display: block; width: 100%; height: 900px; }
+  #capsule, #panel { position: fixed; left: 50%; translate: -50% 0; text-align: center; }
+  #capsule { top: 66px; width: 160px; height: 44px; border-radius: 22px; }
+  #capsule button { height: 44px; padding: 0 15px; border: 0; border-radius: inherit; background: transparent; color: inherit; font: inherit; font-weight: 650; }
+  #panel { top: 140px; width: min(74vw, 385px); height: 145px; border-radius: 30px; padding: 47px 12px; }
+  #panel strong { display: block; font-size: 19px; }
+  [data-backdrop="photo"] #panel span, [data-backdrop="photo"] #capsule button { background: rgb(0 0 0 / .66); border-radius: 15px; padding: 3px 8px; }
+  #group { position: fixed; top: 318px; left: 50%; translate: -50%; width: min(80vw, 320px); height: 120px; }
+  .blob { width: 76px; height: 76px; top: 12px; border-radius: 26px; position: absolute; touch-action: none; cursor: grab; }
+  .blob:first-child { left: 24%; }
+  .blob:last-child { left: 58%; }
+  output { position: fixed; bottom: 8px; left: 8px; color: #fff; background: #20232a; padding: 4px 8px; border-radius: 6px; font-size: 12px; }
+</style>
+<canvas id="background" aria-hidden="true"></canvas>
+<edinstvo-glass id="capsule" source="#background"><button type="button">Glass control</button></edinstvo-glass>
+<edinstvo-glass id="panel" source="#background"><strong><span>Glass panel</span></strong><span>Edge refraction and legibility</span></edinstvo-glass>
+<edinstvo-glass-group id="group" source="#background" merge="30">
+  <edinstvo-glass class="blob" aria-label="Drag to join"></edinstvo-glass>
+  <edinstvo-glass class="blob" aria-label="Drag to join"></edinstvo-glass>
+</edinstvo-glass-group>
+<output id="status"></output>
+<script type="module" src="/demo/optics-scene.js"></script>
+</html>

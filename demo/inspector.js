@@ -5,6 +5,8 @@ export function inspectScene(root, controls) {
   let selected;
   const title = document.createElement("strong");
   const note = document.createElement("p");
+  const render = document.createElement("p");
+  render.className = "inspector-heading render-diagnostics";
   const editGroup = document.createElement("button");
   const bar = document.createElement("div");
   bar.className = "inspector-heading inspector-top";
@@ -16,7 +18,7 @@ export function inspectScene(root, controls) {
   title.setAttribute("aria-live", "polite");
   title.className = note.className = editGroup.className = "inspector-heading";
   editGroup.textContent = "Edit group material";
-  controls.append(bar, title, note, editGroup);
+  controls.append(bar, title, note, render, editGroup);
   const inputs = new Map();
   const observer = new MutationObserver(() => refresh());
   const kebab = key => key.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`);
@@ -52,9 +54,12 @@ export function inspectScene(root, controls) {
     if (!selected) return;
     const current = values();
     title.textContent = selected.getAttribute("aria-label");
-    note.textContent = selected.dataset.engine === "css"
-      ? "WebGL is unavailable. CSS fallback only blurs the backdrop."
-      : grouped() ? "Shared material · shape and motion are individual." : "Click an element to inspect it.";
+    const surface = (grouped() ? parentGroup() : selected) ?? selected;
+    const { engine, glassBackdrop, glassEffective, glassFallback } = surface.dataset;
+    note.textContent = [engine === "webgl" ? "WebGL" : "CSS", glassBackdrop, glassFallback].filter(Boolean).join(" · ");
+    const effective = glassEffective ? Object.entries(JSON.parse(glassEffective)) : [];
+    render.textContent = effective.map(([key, value]) => `${key} ${typeof value === "number" ? Number(value.toFixed(2)) : value}`).join(" · ");
+    render.hidden = !effective.length;
     editGroup.hidden = !grouped();
     adaptation.value = current.adaptation;
     adaptation.disabled = grouped();
@@ -113,7 +118,9 @@ export function inspectScene(root, controls) {
     selected = element;
     selected.setAttribute("data-selected", "");
     observer.disconnect();
-    observer.observe(selected, { attributes: true, attributeFilter: [...Object.keys(ranges), ...Object.keys(motionRanges)].map(kebab).concat(["shape", "curvature", "path", "view-box", "adaptation", "dispersion-mode", "data-grouped", "data-engine"]) });
+    const surface = parentGroup();
+    if (surface) observer.observe(surface, { attributes: true, attributeFilter: ["data-engine", "data-glass-backdrop", "data-glass-fallback", "data-glass-effective"] });
+    observer.observe(selected, { attributes: true, attributeFilter: [...Object.keys(ranges), ...Object.keys(motionRanges)].map(kebab).concat(["shape", "curvature", "path", "view-box", "adaptation", "dispersion-mode", "data-grouped", "data-engine", "data-glass-backdrop", "data-glass-fallback", "data-glass-effective"]) });
     refresh();
   }
 

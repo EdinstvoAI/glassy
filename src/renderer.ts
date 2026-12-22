@@ -17,7 +17,8 @@ export interface DrawJob {
   tints: Float32Array;
   count: number;
   peak: number;
-  appear: number;
+  lensing: number;
+  visibility: number;
   touch: readonly [number, number, number];
   dpr: number;
   uvOrigin: readonly [number, number];
@@ -30,7 +31,7 @@ export interface DrawJob {
   diagnostic?: 0 | 1 | 2;
 }
 
-const uniformNames = ["uBoxes", "uForms", "uRadii", "uTints", "uCount", "uCanvas", "uUvOrigin", "uUvPerPx", "uTexSize", "uLightDir", "uLightColor", "uLightSoftness", "uLightDiffusion", "uReflection", "uFlow", "uTint", "uTouch", "uViewY", "uPad", "uDpr", "uPeak", "uAppear", "uLight", "uTransparency", "uThickness", "uRefraction", "uDepth", "uDispersion", "uFrost", "uSplay", "uBloom", "uGlint", "uRim", "uLift", "uShadow"] as const;
+const uniformNames = ["uBoxes", "uForms", "uRadii", "uTints", "uCount", "uCanvas", "uUvOrigin", "uUvPerPx", "uTexSize", "uLightDir", "uLightColor", "uLightSoftness", "uLightDiffusion", "uReflection", "uFlow", "uTint", "uTouch", "uViewY", "uPad", "uDpr", "uPeak", "uLensing", "uVisibility", "uLight", "uTransparency", "uThickness", "uRefraction", "uDepth", "uDispersion", "uFrost", "uSplay", "uBloom", "uGlint", "uRim", "uLift", "uShadow"] as const;
 const maxTextures = 32;
 const maxTextureBytes = 64 * 1024 * 1024;
 const maxTextureSide = 4096;
@@ -48,8 +49,7 @@ export class Renderer {
     return Renderer.instance;
   }
 
-  onLost: (() => void) | null = null;
-  onRestore: (() => void) | null = null;
+  onContextChange: (() => void) | null = null;
   private canvas = document.createElement("canvas");
   private gl!: WebGL2RenderingContext;
   private uniforms = {} as Record<(typeof uniformNames)[number], WebGLUniformLocation | null>;
@@ -80,15 +80,15 @@ export class Renderer {
       event.preventDefault();
       this.lost = true;
       this.uniformCache.clear();
-      this.onLost?.();
+      this.onContextChange?.();
     });
     this.canvas.addEventListener("webglcontextrestored", () => {
       this.lost = false;
       this.textures.clear();
       this.pathTextures.clear();
       this.uniformCache.clear();
-      this.compile();
-      this.onRestore?.();
+      this.lost = !this.compile();
+      this.onContextChange?.();
     });
     return this.compile();
   }
@@ -334,7 +334,7 @@ export class Renderer {
 
   /** Throws on a tainted source: a cross-origin image without CORS headers can't reach the GPU. */
   draw(job: DrawJob) {
-    if (this.lost) return;
+    if (this.lost) throw new Error("WebGL context is unavailable.");
     const { gl, canvas, uniforms: u } = this;
     const { width, height, material: m } = job;
     this.bindPaths(job.paths);
@@ -364,7 +364,8 @@ export class Renderer {
     gl.uniform4fv(u.uTints, job.tints);
     this.set1i(u.uCount, job.count);
     this.set1f(u.uPeak, job.peak);
-    this.set1f(u.uAppear, job.appear);
+    this.set1f(u.uLensing, job.lensing);
+    this.set1f(u.uVisibility, job.visibility);
     this.set3f(u.uTouch, job.touch[0], job.touch[1], job.touch[2]);
     this.set2f(u.uUvOrigin, job.uvOrigin[0], job.uvOrigin[1]);
     this.set2f(u.uUvPerPx, job.uvPerPixel[0], job.uvPerPixel[1]);

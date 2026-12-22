@@ -1,0 +1,20 @@
+{
+  "browser": "158.0.8127.108",
+  "forced": {
+    "engine": "css",
+    "reason": "Forced colors are active.",
+    "hidden": true,
+    "foreground": "rgb(0, 0, 0)",
+    "background": "rgb(255, 255, 255)",
+    "backdropFilter": "none",
+    "label": "Glass control"
+  },
+  "restored": {
+    "engine": "webgl",
+    "hidden": false,
+    "foreground": "rgb(7, 8, 9)",
+    "background": "rgba(0, 0, 0, 0)",
+    "backdropFilter": "none",
+    "label": "Glass control"
+  }
+}

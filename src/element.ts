@@ -19,6 +19,7 @@ const css = `
   z-index: -1;
   border-radius: inherit;
   box-shadow: var(--glass-shadow, 0 8px 32px rgb(0 0 0 / .1));
+  opacity: var(--glass-visibility, 1);
   pointer-events: none;
 }
 :host([data-grouped]) .shade,
@@ -31,7 +32,7 @@ const css = `
   -webkit-backdrop-filter: blur(16px) saturate(1.6);
   backdrop-filter: blur(16px) saturate(1.6);
 }
-:host([data-grouped]) {
+:host([data-grouped][data-engine="webgl"]) {
   background: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -52,11 +53,19 @@ const css = `
   z-index: 1;
   border-radius: inherit;
   scale: var(--glass-scale, 1);
-  opacity: var(--glass-appear, 1);
   color: var(--glass-foreground, inherit);
 }
+:host([data-glass-hidden]) {
+  visibility: hidden;
+}
 @media (forced-colors: active) {
-  :host { background: Canvas; border: 1px solid CanvasText; }
+  :host([data-engine]) {
+    background: Canvas;
+    border: 1px solid CanvasText;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  :host([data-glass-group]) { background: none; border: 0; }
   canvas, .shade { display: none; }
   .content { color: CanvasText; }
 }
@@ -175,7 +184,7 @@ export class EdinstvoGlass extends Base {
   }
 
   invalidate() {
-    this.surface.invalidate();
+    this.surface.retry();
   }
 
   protected sync() {

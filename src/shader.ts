@@ -23,7 +23,7 @@ uniform int uCount;
 uniform vec2 uCanvas, uUvOrigin, uUvPerPx, uTexSize, uLightDir;
 uniform vec3 uTint, uTouch, uLightColor;
 uniform float uStrokeThickness, uShadow;
-uniform float uViewY, uPad, uDpr, uPeak, uAppear, uLight, uTransparency, uThickness, uRefraction, uDepth, uDispersion, uFrost, uSplay, uBloom, uGlint, uRim, uLift, uLightSoftness, uLightDiffusion, uReflection, uFlow;
+uniform float uViewY, uPad, uDpr, uPeak, uLensing, uVisibility, uLight, uTransparency, uThickness, uRefraction, uDepth, uDispersion, uFrost, uSplay, uBloom, uGlint, uRim, uLift, uLightSoftness, uLightDiffusion, uReflection, uFlow;
 out vec4 outColor;
 
 float cornerFor(vec2 p, vec4 r) {
@@ -164,12 +164,9 @@ void main() {
   float haloLod = log2(max(28.0 * uDpr * texels, 1.0));
   vec3 halo = textureLod(uBackdrop, toUv(px), haloLod).rgb;
 
-  // Separate optical lens formation from alpha visibility during show/hide transitions
-  float lensAppear = smoothstep(0.0, 0.85, uAppear);
-  float alphaAppear = smoothstep(0.0, 0.35, uAppear);
-
   float mask = 1.0 - smoothstep(-0.75, 0.75, d);
-  float spill = exp(-max(d, 0.0) / (uPad * 0.3)) * uBloom * 0.4 * uLight;
+  float edgeLight = smoothstep(0.06, 0.78, uLensing);
+  float spill = exp(-max(d, 0.0) / (uPad * 0.3)) * uBloom * 0.4 * uLight * edgeLight;
   vec3 spillColor = mix(halo, vec3(1.0), 0.6);
 
   float band = min(mix(max(uDepth * uDpr, 1.0), uPeak, uSplay * uSplay), uPeak);
@@ -179,12 +176,12 @@ void main() {
   vec2 slope = vec2(field(px - vec2(e, 0.0)).y - field(px + vec2(e, 0.0)).y, field(px - vec2(0.0, e)).y - field(px + vec2(0.0, e)).y);
   vec2 gradient = slope / (2.0 * e);
   vec2 g = gradient / sqrt(dot(gradient, gradient) + 0.04);
-  float bevelHeight = min(uThickness * uDpr * 0.5, band);
+  float bevelHeight = min(uThickness * uDpr * 0.5, band) * mix(0.55, 1.0, uLensing);
   vec3 n = normalize(vec3(gradient * s / sqrt(max(1.0 - s * s, 0.0025)) * bevelHeight / band, 1.0));
 
   vec3 ray = refract(vec3(0.0, 0.0, -1.0), n, 1.0 / uIor);
   float opticalPath = uThickness * uDpr - bevelHeight * (1.0 - height) * 0.25;
-  vec2 refractionShift = ray.xy / max(-ray.z, 0.25) * opticalPath * uRefraction * lensAppear;
+  vec2 refractionShift = ray.xy / max(-ray.z, 0.25) * opticalPath * uRefraction * uLensing;
   vec2 shift = refractionShift;
 
   if (uFlow > 0.0) {
@@ -195,7 +192,7 @@ void main() {
       dot(vec3(0.6, 0.15, 0.25), textureLod(uBackdrop, toUv(px + vec2(0.0, reachOut)), blurred).rgb - textureLod(uBackdrop, toUv(px - vec2(0.0, reachOut)), blurred).rgb)
     );
     lean /= 1.0 + length(lean) * 1.5;
-    shift += lean * opticalPath * uFlow * 1.6 * lensAppear;
+    shift += lean * opticalPath * uFlow * 1.6 * uLensing;
   }
 
   vec2 fromTouch = px - uTouch.xy;
@@ -217,7 +214,7 @@ void main() {
     float blueIor = uIor + uDispersion * 0.004 * (1.0 / (0.460 * 0.460) - 1.0 / (0.550 * 0.550));
     vec3 redRay = refract(vec3(0,0,-1), n, 1.0 / redIor);
     vec3 blueRay = refract(vec3(0,0,-1), n, 1.0 / blueIor);
-    vec2 factor = vec2(opticalPath * uRefraction * lensAppear);
+    vec2 factor = vec2(opticalPath * uRefraction * uLensing);
     vec2 redShift = redRay.xy / max(-redRay.z, 0.25) * factor;
     vec2 blueShift = blueRay.xy / max(-blueRay.z, 0.25) * factor;
     col = spectralSample(at + redShift - refractionShift, at + blueShift - refractionShift, squeeze, clarity);
@@ -244,10 +241,10 @@ void main() {
   vec3 lightVector = normalize(vec3(uLightDir, 1.0));
   vec3 halfVector = normalize(lightVector + vec3(0.0, 0.0, 1.0));
   float highlight = pow(max(dot(n, halfVector), 0.0), mix(160.0, 12.0, uLightSoftness));
-  col += uGlint * uLight * uLightColor * highlight * (1.0 - uLightDiffusion * 0.5) * lensAppear;
+  col += edgeLight * uGlint * uLight * uLightColor * highlight * (1.0 - uLightDiffusion * 0.5);
 
   // Soft warm caustics along inner bevel opposite light source
-  float caustic = smoothstep(0.65, 0.96, s) * max(-toward, 0.0) * uLight * (1.0 - uFrost * 0.7) * 0.14 * lensAppear;
+  float caustic = smoothstep(0.65, 0.96, s) * max(-toward, 0.0) * uLight * (1.0 - uFrost * 0.7) * 0.14 * uLensing;
   col += vec3(1.0, 0.93, 0.85) * caustic;
 
   if (uReflection > 0.0) {
@@ -266,14 +263,14 @@ void main() {
 
   float stroke = max(uStrokeThickness * uDpr, 0.001);
   float line = smoothstep(-1.6 * stroke, -0.6 * stroke, d) * step(0.001, uStrokeThickness);
-  col += uRim * uLightColor * line * (0.18 + 0.82 * toward * toward) * lensAppear;
+  col += edgeLight * uRim * uLightColor * line * (0.18 + 0.82 * toward * toward);
   col += (touch + shapeMat.a * 0.25) * (0.16 + halo * 0.3);
 
   vec3 inside = clamp(col, 0.0, 1.0) * mask;
   float rest = (1.0 - mask) * spill;
   float edgeFade = smoothstep(uPad, uPad * 0.25, d);
   float shadowAlpha = (exp(-max(d, 0.0) / max(4.0 * uDpr, 1.0)) * 0.45 + exp(-max(d, 0.0) / max(14.0 * uDpr, 1.0)) * 0.35) * uShadow * edgeFade * (1.0 - mask);
-  outColor = vec4(inside + spillColor * rest, clamp(mask + rest + shadowAlpha, 0.0, 1.0)) * alphaAppear;
+  outColor = vec4(inside + spillColor * rest, clamp(mask + rest + shadowAlpha, 0.0, 1.0)) * uVisibility;
 }`;
 
 const weights = Array.from({ length: 9 }, (_, i) => Math.exp(-i * i / 18));

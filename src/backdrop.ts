@@ -6,6 +6,7 @@ export type GlassImage = HTMLImageElement | HTMLCanvasElement | HTMLVideoElement
 export type GlassSource = "auto" | string | GlassImage;
 
 export interface Backdrop {
+  kind: "canvas" | "image" | "video" | "capture" | "solid";
   image: GlassImage;
   width: number;
   height: number;
@@ -25,7 +26,10 @@ function naturalSize(image: GlassImage): [number, number] {
 }
 
 function whenReady(image: GlassImage, onReady: () => void) {
-  if (image instanceof HTMLImageElement) image.addEventListener("load", onReady, { once: true });
+  if (image instanceof HTMLImageElement) {
+    image.addEventListener("load", onReady, { once: true });
+    image.addEventListener("error", onReady, { once: true });
+  }
   if (image instanceof HTMLVideoElement) image.addEventListener("loadeddata", onReady, { once: true });
 }
 
@@ -39,12 +43,13 @@ function solid(color: string): Backdrop {
     context.fillRect(0, 0, 1, 1);
     solids.set(color, canvas);
   }
-  return { image: canvas, width: 1, height: 1, map: viewport(), live: false };
+  return { kind: "solid", image: canvas, width: 1, height: 1, map: viewport(), live: false };
 }
 
 function fromImage(image: GlassImage, onReady: () => void): Backdrop | null {
   const [width, height] = naturalSize(image);
   if (!width || !height) {
+    if (image instanceof HTMLImageElement && image.complete && (image.currentSrc || image.src)) throw new Error("Backdrop image failed to load.");
     whenReady(image, onReady);
     return null;
   }
@@ -55,10 +60,11 @@ function fromImage(image: GlassImage, onReady: () => void): Backdrop | null {
     if (rect.width && rect.height) map = fitBox({ x: rect.left, y: rect.top, w: rect.width, h: rect.height }, width, height, image instanceof HTMLCanvasElement && fit === "fill" ? "fill" : fit);
   }
   const live = image instanceof HTMLVideoElement ? !image.paused : image instanceof HTMLCanvasElement || image instanceof OffscreenCanvas;
-  return { image, width, height, map, live };
+  const kind = image instanceof HTMLVideoElement ? "video" : image instanceof HTMLImageElement || (typeof ImageBitmap !== "undefined" && image instanceof ImageBitmap) ? "image" : "canvas";
+  return { kind, image, width, height, map, live };
 }
 
-function loadImage(url: string, onReady: () => void) {
+function loadImage(url: string) {
   let image = images.get(url);
   if (!image) {
     image = new Image();
@@ -66,15 +72,15 @@ function loadImage(url: string, onReady: () => void) {
     image.src = url;
     images.set(url, image);
   }
-  if (!image.complete) image.addEventListener("load", onReady, { once: true });
   return image;
 }
 
-function fromCapture(element: Element, content: boolean, onReady: () => void): Backdrop | null {
-  const canvas = captured(element, content, onReady);
+function fromCapture(element: Element, content: boolean, onReady: () => void, retry: boolean): Backdrop | null {
+  const canvas = captured(element, content, onReady, retry);
   if (!canvas) return null;
   const rect = element.getBoundingClientRect();
   return {
+    kind: "capture",
     image: canvas,
     width: canvas.width,
     height: canvas.height,
@@ -95,6 +101,7 @@ function fromRegion(host: HTMLElement, rect: DOMRect, onReady: () => void): Back
   const result = capturedRegion(host, region, onReady);
   if (!result) return null;
   return {
+    kind: "capture",
     image: result.canvas,
     width: result.canvas.width,
     height: result.canvas.height,
@@ -123,24 +130,25 @@ function hasRichHtml(element: Element, host: HTMLElement, rect: DOMRect): boolea
   return false;
 }
 
-function fromBackground(element: Element, onReady: () => void): Backdrop | null | undefined {
+function fromBackground(element: Element, onReady: () => void, retry: boolean): Backdrop | null | undefined {
   const style = getComputedStyle(element);
-  if (style.backgroundImage.includes("gradient(")) return fromCapture(element, false, onReady);
+  if (style.backgroundImage.includes("gradient(")) return fromCapture(element, false, onReady, retry);
   const url = /url\(["']?(.+?)["']?\)/.exec(style.backgroundImage)?.[1];
   if (url) {
-    const image = loadImage(url, onReady);
-    if (!image.complete || !image.naturalWidth) return null;
+    const image = loadImage(url);
+    const ready = fromImage(image, onReady);
+    if (!ready) return null;
     const rect = element.getBoundingClientRect();
     const page = element === document.body || element === document.documentElement;
     const box = style.backgroundAttachment === "fixed" || page ? viewport() : { x: rect.left, y: rect.top, w: rect.width, h: rect.height };
     const fit: Fit = style.backgroundSize === "cover" ? "cover" : style.backgroundSize === "contain" ? "contain" : style.backgroundSize === "100% 100%" ? "fill" : "none";
-    return { image, width: image.naturalWidth, height: image.naturalHeight, map: fitBox(box, image.naturalWidth, image.naturalHeight, fit), live: false };
+    return { ...ready, map: fitBox(box, image.naturalWidth, image.naturalHeight, fit) };
   }
   if (parseColor(style.backgroundColor)[3] > 0.99) return solid(style.backgroundColor);
   return undefined;
 }
 
-function discover(host: HTMLElement, rect: DOMRect, onReady: () => void): Backdrop | null {
+function discover(host: HTMLElement, rect: DOMRect, onReady: () => void, retry: boolean): Backdrop | null {
   const x = Math.max(0, Math.min(innerWidth - 1, rect.left + rect.width / 2));
   const y = Math.max(0, Math.min(innerHeight - 1, rect.top + rect.height / 2));
   let stack = document.elementsFromPoint(x, y);
@@ -148,6 +156,7 @@ function discover(host: HTMLElement, rect: DOMRect, onReady: () => void): Backdr
   if (hostIndex >= 0) stack = stack.slice(hostIndex + 1);
   for (const element of stack) {
     if (element === host || host.contains(element) || element.hasAttribute("data-engine")) continue;
+    if (element instanceof HTMLImageElement && element.complete && !element.naturalWidth) continue;
     if (element instanceof HTMLImageElement || element instanceof HTMLCanvasElement || element instanceof HTMLVideoElement) {
       const found = fromImage(element, onReady);
       if (found) return found;
@@ -157,19 +166,19 @@ function discover(host: HTMLElement, rect: DOMRect, onReady: () => void): Backdr
       const found = fromRegion(host, rect, onReady);
       if (found) return found;
     }
-    const found = fromBackground(element, onReady);
+    const found = fromBackground(element, onReady, retry);
     if (found !== undefined) return found;
   }
   return solid(prefersDark() ? "#000" : "#fff");
 }
 
-export function resolveBackdrop(host: HTMLElement, rect: DOMRect, source: GlassSource, onReady: () => void): Backdrop | null {
-  if (source === "auto") return discover(host, rect, onReady);
+export function resolveBackdrop(host: HTMLElement, rect: DOMRect, source: GlassSource, onReady: () => void, retry = false): Backdrop | null {
+  if (source === "auto") return discover(host, rect, onReady, retry);
   if (typeof source === "string") {
     const element = document.querySelector(source);
     if (element instanceof HTMLImageElement || element instanceof HTMLCanvasElement || element instanceof HTMLVideoElement) return fromImage(element, onReady);
-    if (!element) return null;
-    return /url\(/.test(getComputedStyle(element).backgroundImage) && !element.childElementCount ? (fromBackground(element, onReady) ?? null) : fromCapture(element, true, onReady);
+    if (!element) throw new Error("Backdrop selector did not match an element.");
+    return /url\(/.test(getComputedStyle(element).backgroundImage) && !element.childElementCount ? (fromBackground(element, onReady, retry) ?? null) : fromCapture(element, true, onReady, retry);
   }
   return fromImage(source, onReady);
 }

@@ -69,6 +69,22 @@ export const numericKeys = Object.keys(ranges) as NumericKey[];
 
 export const defaults: Material = { thickness: 18, strokeThickness: 1, bloom: 0.08, light: 0.3, glint: 0.35, rim: 0.25, lift: 0.03, shadow: 0.22, lightAngle: -45, transparency: 0.96, refraction: 0.65, depth: 12, dispersion: 0.2, frost: 0.18, splay: 0, tint: "auto", lightColor: "#fff", lightSoftness: 0, lightDiffusion: 0, reflection: 0, dynamicRefraction: 0, adaptation: "off", adaptationStrength: 1, adaptationDuration: 300, foreground: "auto", ior: 1.5, dispersionMode: "artistic" };
 
+/** Opt-in materials. Spread the preset before applying local overrides. */
+export const materialPresets = Object.freeze({
+  regular: Object.freeze({
+    thickness: 24, depth: 14, refraction: 0.88, frost: 0.075,
+    transparency: 0.97, dispersion: 0, bloom: 0, lift: 0,
+    light: 0.24, glint: 0.55, lightSoftness: 0.16, reflection: 0.18,
+    rim: 0.10, strokeThickness: 0.75, adaptation: "full", adaptationStrength: 0.6,
+  } satisfies MaterialLayer),
+  clear: Object.freeze({
+    thickness: 26, depth: 13, refraction: 0.96, frost: 0,
+    transparency: 1, dispersion: 0, bloom: 0, lift: 0,
+    light: 0.22, glint: 0.60, lightSoftness: 0.11, reflection: 0.15,
+    rim: 0.09, strokeThickness: 0.65, adaptation: "off",
+  } satisfies MaterialLayer),
+});
+
 export const clampValue = (key: NumericKey, value: number) => {
   const [min, max] = ranges[key];
   return Math.min(max, Math.max(min, value));
