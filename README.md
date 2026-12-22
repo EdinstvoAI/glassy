@@ -1,6 +1,9 @@
-<img src="logo.png" alt="Edinstvo Glass" width="148">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="logo-dark.png">
+  <img src="logo.png" alt="Glassy" width="180">
+</picture>
 
-Edinstvo Glass is a simple library for real glass on the web.
+Glassy is a simple library for real glass on the web.
 
 At its core is a WebGL lens that bends light through a curved edge, splits colours and frosts what is behind it, the same on macOS and Windows. It comes as one web component with no dependencies.
 
@@ -32,7 +35,7 @@ npm i @edinstvo/glass
 
 ## Contributing
 
-Edinstvo Glass is open source and we appreciate issue reports and pull requests.
+Glassy is open source and we appreciate issue reports and pull requests.
 
 ### Setting up for development
 
