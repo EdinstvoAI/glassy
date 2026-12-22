@@ -149,12 +149,16 @@ export class Shape {
   // Out-of-phase liquid wobble springs for tactile hover/press
   hoverX = new Spring(0, 289, 14.3);
   hoverY = new Spring(0, 144, 8.2);
+  // Dedicated underdamped velocity-driven jelly spring for juicy liquid bounce on flicks & stops
+  jellySpring = new Spring(0, 240, 10.5);
   dragX = new Spring(0, 260, 18);
   dragY = new Spring(0, 260, 18);
   touchX = 0;
   touchY = 0;
   private downX = 0;
   private downY = 0;
+  private downRectX = 0;
+  private downRectY = 0;
   radius = 0;
   radii: Radii = [0, 0, 0, 0];
   tint?: readonly [number, number, number];
@@ -163,7 +167,7 @@ export class Shape {
   aspect = 1;
   placed = false;
   motion: Motion = motionDefaults;
-  private springs = [this.x, this.y, this.w, this.h, this.pointerX, this.pointerY, this.held, this.glow, this.hoverX, this.hoverY, this.dragX, this.dragY];
+  private springs = [this.x, this.y, this.w, this.h, this.pointerX, this.pointerY, this.held, this.glow, this.hoverX, this.hoverY, this.jellySpring, this.dragX, this.dragY];
   private cleanup: (() => void) | null = null;
 
   constructor(readonly element: HTMLElement, private wake: () => void) {}
@@ -185,9 +189,16 @@ export class Shape {
       this.touchX = event.clientX;
       this.touchY = event.clientY;
       if (this.pressed && this.motion.pull > 0) {
-        const limit = 18 * this.motion.pull;
-        this.dragX.target = rubberBand(event.clientX - this.downX, limit);
-        this.dragY.target = rubberBand(event.clientY - this.downY, limit);
+        // Only apply rubber-band pull when the element is stationary (not being dragged across the page)
+        const elMoved = Math.hypot(rect.left - this.downRectX, rect.top - this.downRectY);
+        if (elMoved > 4) {
+          this.dragX.target = 0;
+          this.dragY.target = 0;
+        } else {
+          const limit = 12 * this.motion.pull;
+          this.dragX.target = rubberBand(event.clientX - this.downX, limit);
+          this.dragY.target = rubberBand(event.clientY - this.downY, limit);
+        }
       }
       this.wake();
     };
@@ -205,8 +216,11 @@ export class Shape {
       this.wake();
     };
     const down = (event: PointerEvent) => {
+      const rect = element.getBoundingClientRect();
       this.downX = event.clientX;
       this.downY = event.clientY;
+      this.downRectX = rect.left;
+      this.downRectY = rect.top;
       this.held.target = 1;
       this.glow.target = 1;
       this.hoverX.target = 1;
@@ -277,27 +291,31 @@ export class Shape {
   step(dt: number) {
     const tempo = this.tempo ?? globalTempo;
     const tempoScale = tempo === "quick" ? 1.45 : 1;
-    const stiffness = 420 - 300 * this.motion.morph;
-    for (const spring of [this.x, this.y, this.w, this.h]) spring.tune(stiffness);
+    const posStiffness = 460 - 220 * this.motion.morph;
+    const sizeStiffness = 380 - 240 * this.motion.morph;
+    for (const spring of [this.x, this.y]) spring.tune(posStiffness);
+    for (const spring of [this.w, this.h]) spring.tune(sizeStiffness);
+    const speedX = clamp(this.x.velocity / 2400, 0.22);
+    const speedY = clamp(this.y.velocity / 2400, 0.22);
+    this.jellySpring.target = (Math.abs(speedX) - Math.abs(speedY)) * this.motion.jelly * 1.15;
     for (const spring of this.springs) spring.step(dt, tempoScale);
   }
 
   box(scale: number): ShapeBox {
     const { press, jelly, merge, pull: pullWeight, glow: glowWeight } = this.motion;
-    const swell = 1 + this.held.value * press * 0.12;
-    const wobbleX = this.hoverX.value * jelly * 0.025;
-    const wobbleY = this.hoverY.value * jelly * 0.025;
-    const pullBias = this.held.value * jelly * 0.1 * (Math.abs(this.pointerX.value) - Math.abs(this.pointerY.value));
-    const speedX = clamp(this.x.velocity / 2400, 0.22) * jelly * 1.6;
-    const speedY = clamp(this.y.velocity / 2400, 0.22) * jelly * 1.6;
-    const squash = Math.abs(speedX) - Math.abs(speedY);
+    const swell = 1 + this.held.value * press * 0.11;
+    const wobbleX = this.hoverX.value * jelly * 0.032;
+    const wobbleY = this.hoverY.value * jelly * 0.032;
+    const pullBias = this.held.value * jelly * 0.075 * (Math.abs(this.pointerX.value) - Math.abs(this.pointerY.value));
+    const squash = clamp(this.jellySpring.value, 0.18);
     // Volume-preserving rubber-band stretch
     const kx = Math.abs(this.dragX.value) / 140 * pullWeight;
     const ky = Math.abs(this.dragY.value) / 140 * pullWeight;
     const stretchX = (1 + kx) / Math.sqrt(1 + ky);
     const stretchY = (1 + ky) / Math.sqrt(1 + kx);
-    const halfW = Math.max(this.w.value, 0) / 2 * swell * (1 + wobbleX + pullBias + squash) * stretchX * scale;
-    const halfH = Math.max(this.h.value, 0) / 2 * swell * (1 + wobbleY - pullBias - squash) * stretchY * scale;
+    const deform = 1 + pullBias + squash;
+    const halfW = Math.max(this.w.value, 0) / 2 * swell * (1 + wobbleX) * deform * stretchX * scale;
+    const halfH = Math.max(this.h.value, 0) / 2 * swell * (1 + wobbleY) / deform * stretchY * scale;
     this.element.style.setProperty("--glass-scale", swell.toFixed(4));
     const cap = Math.min(halfW, halfH);
     const radii: Radii = [

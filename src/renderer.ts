@@ -35,6 +35,7 @@ const uniformNames = ["uBoxes", "uForms", "uRadii", "uTints", "uCount", "uCanvas
 const maxTextures = 32;
 const maxTextureBytes = 64 * 1024 * 1024;
 const maxTextureSide = 4096;
+const maxBlurSide = 1024;
 
 interface Blur { texture: WebGLTexture; across: WebGLTexture; width: number; height: number; frame: number; version: number }
 interface Texture { texture: WebGLTexture; width: number; height: number; frame: number; version: number; blurs: Map<number, Blur> }
@@ -179,7 +180,7 @@ export class Renderer {
       gl.deleteTexture(stale.across);
       entry.blurs.delete(oldest);
     }
-    const scale = Math.min(1, 3 / Math.max(key, 0.25));
+    const scale = Math.min(1, 3 / Math.max(key, 0.25), maxBlurSide / Math.max(entry.width, entry.height, 1));
     const width = Math.max(4, Math.ceil(entry.width * scale));
     const height = Math.max(4, Math.ceil(entry.height * scale));
     const resized = !cached || cached.width !== width || cached.height !== height;
@@ -346,7 +347,8 @@ export class Renderer {
     const texture = this.bind(job.backdrop);
     if (m.frost > 0) {
       const texels = Math.max(job.uvPerPixel[0] * texture.width, job.uvPerPixel[1] * texture.height);
-      const frosted = this.blurred(texture, m.frost * 20 * job.dpr * texels);
+      const sigma = (m.frost * m.frost * 18 + m.frost * 4) * job.dpr * texels;
+      const frosted = this.blurred(texture, sigma);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, frosted);
       gl.activeTexture(gl.TEXTURE0);

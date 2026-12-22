@@ -6,9 +6,9 @@
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/EdinstvoAI/edinstvo-glass.git"
+    "url": "git+https://github.com/EdinstvoAI/glassy.git"
   },
-  "homepage": "https://github.com/EdinstvoAI/edinstvo-glass",
+  "homepage": "https://github.com/EdinstvoAI/glassy",
   "keywords": [
     "glass",
     "liquid-glass",
