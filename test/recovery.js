@@ -42,19 +42,19 @@ export async function checkRecovery(check, wait) {
     target.id = "recovery-dom";
     target.style.cssText = "width:164px;height:84px;background:#0f0";
     document.body.append(target);
-    const decode = HTMLImageElement.prototype.decode;
+    const origGetImageData = CanvasRenderingContext2D.prototype.getImageData;
     try {
-      HTMLImageElement.prototype.decode = () => Promise.reject(new Error("Temporary capture failure"));
+      CanvasRenderingContext2D.prototype.getImageData = function() { throw new DOMException("Temporary capture failure", "SecurityError"); };
       glass.source = "#recovery-dom";
       await wait(450);
       check("a failed DOM capture goes to CSS", glass.dataset.engine === "css" && lens.hidden);
-      HTMLImageElement.prototype.decode = decode;
+      CanvasRenderingContext2D.prototype.getImageData = origGetImageData;
       glass.invalidate();
       await wait(450);
       check("explicit invalidate retries a previously failed DOM capture",
         glass.dataset.engine === "webgl" && glass.dataset.glassBackdrop?.startsWith("capture ") && center()[1] > 220);
     } finally {
-      HTMLImageElement.prototype.decode = decode;
+      CanvasRenderingContext2D.prototype.getImageData = origGetImageData;
       target.remove();
     }
 

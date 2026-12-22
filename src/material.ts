@@ -6,6 +6,7 @@ export interface Material {
   glint: number;
   rim: number;
   lift: number;
+  shadow: number;
   lightAngle: number;
   lightColor: string;
   lightSoftness: number;
@@ -47,6 +48,7 @@ export const ranges: Record<NumericKey, readonly [number, number]> = {
   glint: [0, 1],
   rim: [0, 1],
   lift: [0, 1],
+  shadow: [0, 1],
   lightAngle: [-180, 180],
   lightSoftness: [0, 1],
   lightDiffusion: [0, 1],
@@ -65,7 +67,7 @@ export const ranges: Record<NumericKey, readonly [number, number]> = {
 
 export const numericKeys = Object.keys(ranges) as NumericKey[];
 
-export const defaults: Material = { thickness: 18, strokeThickness: 1, bloom: 0.08, light: 0.3, glint: 0.35, rim: 0.25, lift: 0.03, lightAngle: -45, transparency: 0.96, refraction: 0.65, depth: 12, dispersion: 0.2, frost: 0.18, splay: 0, tint: "auto", lightColor: "#fff", lightSoftness: 0, lightDiffusion: 0, reflection: 0, dynamicRefraction: 0, adaptation: "off", adaptationStrength: 1, adaptationDuration: 300, foreground: "auto", ior: 1.5, dispersionMode: "artistic" };
+export const defaults: Material = { thickness: 18, strokeThickness: 1, bloom: 0.08, light: 0.3, glint: 0.35, rim: 0.25, lift: 0.03, shadow: 0.22, lightAngle: -45, transparency: 0.96, refraction: 0.65, depth: 12, dispersion: 0.2, frost: 0.18, splay: 0, tint: "auto", lightColor: "#fff", lightSoftness: 0, lightDiffusion: 0, reflection: 0, dynamicRefraction: 0, adaptation: "off", adaptationStrength: 1, adaptationDuration: 300, foreground: "auto", ior: 1.5, dispersionMode: "artistic" };
 
 /** Opt-in materials. Spread the preset before applying local overrides. */
 export const materialPresets = Object.freeze({

@@ -23,10 +23,11 @@ const css = `
   pointer-events: none;
 }
 :host([data-grouped]) .shade,
-:host([data-glass-group]) .shade {
+:host([data-glass-group]) .shade,
+:host([data-glass-ready]) .shade {
   display: none;
 }
-:host(:not([data-engine="webgl"])) {
+:host(:not([data-glass-ready])) {
   background: var(--glass-fallback, rgb(255 255 255 / .22));
   -webkit-backdrop-filter: blur(16px) saturate(1.6);
   backdrop-filter: blur(16px) saturate(1.6);
@@ -73,7 +74,7 @@ const css = `
 const materialAttributes = new Map(numericKeys.map((key) => [kebab(key), key]));
 
 export class EdinstvoGlass extends Base {
-  static observedAttributes = ["source", "live", "tint", "light-color", "adaptation", "foreground", "dispersion-mode", "shape", "curvature", "path", "view-box", "fill-rule", "appear", "layer", ...motionKeys, ...materialAttributes.keys()];
+  static observedAttributes = ["source", "live", "tint", "light-color", "adaptation", "foreground", "dispersion-mode", "shape", "curvature", "path", "view-box", "fill-rule", "appear", "layer", "tempo", ...motionKeys, ...materialAttributes.keys()];
 
   protected surface: GlassSurface;
   private group: EdinstvoGlassGroup | null = null;

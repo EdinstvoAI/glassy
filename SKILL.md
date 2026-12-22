@@ -1,0 +1,42 @@
+---
+name: glassy
+description: Integrate and configure Glassy (@edinstvo/glass) WebGL2 liquid-glass web components, materials, shapes, motion, and backdrop adaptation.
+---
+
+# Glassy (`@edinstvo/glass`) Agent Guide
+
+## Install & Import
+
+- **Package name:** `@edinstvo/glass` (zero runtime dependencies, WebGL2 + Canvas2D DOM backdrop painter, automatic CSS `backdrop-filter` fallback).
+- **Web Components:** `import "@edinstvo/glass/define";` registers `<edinstvo-glass>` and `<edinstvo-glass-group>`.
+- **Programmatic API:** `import { attachGlass, setSceneLight, setSceneMaterial, setMotionTempo } from "@edinstvo/glass";`
+- **No-JS / CSS fallback stylesheet:** `import "@edinstvo/glass/glass.css";`
+- **Plain HTML (no bundler):** `import "https://esm.sh/@edinstvo/glass/define";`
+
+## Key Attributes & Material Properties
+
+| Attribute / Prop | Range / Values | Default | Notes |
+| --- | --- | --- | --- |
+| `frost` | `0`–`1` | `0.18` | Frosted Gaussian blur strength |
+| `refraction` | `0`–`1` | `0.65` | Snell refraction bend strength |
+| `ior` | `1`–`2.4` | `1.5` | Refractive index (`1` = no bend) |
+| `thickness` | `0`–`96` | `18` | Optical thickness in CSS px |
+| `depth` | `0`–`96` | `12` | Curved bevel band width |
+| `dispersion` | `0`–`1` | `0.2` | Chromatic separation (7-tap spectral when spread ≥ 0.2px) |
+| `dispersion-mode` | `artistic` \| `physical` | `artistic` | Cauchy spectral approximation in `physical` mode |
+| `transparency` | `0`–`1` | `0.96` | Mix between backdrop and `tint` |
+| `tint` | CSS color \| `auto` | `auto` | Material tint (supports per-child blending in groups) |
+| `shadow` | `0`–`1` | `0.22` | Fragment-shader SDF drop shadow (works on all shapes & groups) |
+| `light` / `glint` / `rim` | `0`–`1` | `0.3` / `0.35` / `0.25` | Studio light, specular highlight, edge rim |
+| `reflection` | `0`–`1` | `0` | Dielectric Fresnel environment reflection |
+| `adaptation` | `off` \| `tint` \| `contrast` \| `full` | `off` | WCAG-targeted adaptive contrast & `--glass-foreground` |
+| `shape` | `rounded-rect` \| `circle` \| `ellipse` \| `superellipse` \| `path` | `rounded-rect` | `rounded-rect` supports 4 individual CSS `border-radius` corners |
+| `tempo` | `default` \| `quick` | `default` | Analytical spring speed preset |
+| `merge` | `0`–`64` | `0` | Smooth SDF union radius inside `<edinstvo-glass-group>` |
+| `pull` / `press` / `jelly` | `0`–`1` | `0.35` / `0.5` / `0.6` | Rubber-band drag pull, press swell, out-of-phase liquid wobble |
+
+## Backdrop & Readiness
+
+- `source="auto"` (default) auto-detects `<img>`, `<canvas>`, `<video>`, CSS backgrounds, and composite HTML content behind the glass via the built-in Canvas2D DOM painter.
+- CSS fallback remains visible until `[data-glass-ready]` is set after the first successful WebGL2 paint (zero init flash).
+- Cross-origin `<img>` backdrops require `crossorigin="anonymous"` and valid CORS headers; otherwise Glassy falls back cleanly to CSS (`data-engine="css"`) and recovers automatically when `source` is updated to a valid target.

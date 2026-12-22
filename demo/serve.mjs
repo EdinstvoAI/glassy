@@ -15,7 +15,7 @@ const server = createServer((request, response) => {
   response.setHeader("X-Content-Type-Options", "nosniff");
   response.setHeader("Cache-Control", "no-store");
   const relative = path === "/" ? "demo/index.html" : path.replace(/^\/+/, "");
-  if (relative.includes("\0") || relative.split(/[\\/]/).some(part => part.startsWith(".")) || !/^(?:demo|dist|css|test)\//.test(relative) && relative !== "logo.png") { response.writeHead(404).end(); return; }
+  if (relative.includes("\0") || relative.split(/[\\/]/).some(part => part.startsWith(".")) || !/^(?:demo|dist|css|test)\//.test(relative) && relative !== "logo.png" && relative !== "logo-dark.png") { response.writeHead(404).end(); return; }
   const file = resolve(root, relative);
   try {
     if (!file.startsWith(resolve(root) + sep) || !existsSync(file) || !realpathSync(file).startsWith(resolve(root) + sep) || !statSync(file).isFile()) { response.writeHead(404).end(); return; }

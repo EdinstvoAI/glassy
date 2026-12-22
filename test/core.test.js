@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cornerRadius, fitBox, lightVector, softPeak, uvTransform } from "../dist/geometry.js";
-import { Spring, motionDefaults, resolveMotion } from "../dist/interaction.js";
+import { Spring, getMotionTempo, motionDefaults, resolveMotion, setMotionTempo } from "../dist/interaction.js";
 import { defaults, numericKeys, ranges, readValue, resolveMaterial, sceneLayer, stackLayers } from "../dist/material.js";
 import { adaptiveMaterial, contrast, luminance } from "../dist/adaptation.js";
 import { resolveGeometry } from "../dist/geometry.js";
 import { distanceTransform } from "../dist/distance-field.js";
 import { AdaptiveTransition } from "../dist/adaptive-transition.js";
+import { parseConicGradient, parseLinearGradient, parseRadialGradient, rectsOverlap, resolveRadii, splitTopLevel } from "../dist/capture.js";
 
 test("later layers win and values stay in range", () => {
   const material = resolveMaterial(defaults, { frost: 4, refraction: -1, depth: Number.NaN });
@@ -179,4 +180,46 @@ test("light values read words and percents", () => {
 test("new effects stay off by default", () => {
   assert.equal(defaults.reflection, 0);
   assert.equal(defaults.dynamicRefraction, 0);
+});
+
+test("analytical springs are frame-rate independent and respect tempo", () => {
+  const s60 = new Spring(0, 190, 15);
+  const s120 = new Spring(0, 190, 15);
+  s60.target = s120.target = 1;
+  for (let i = 0; i < 15; i++) s60.step(1 / 60);
+  for (let i = 0; i < 30; i++) s120.step(1 / 120);
+  assert.ok(Math.abs(s60.value - s120.value) < 1e-6);
+  const crit = new Spring(0, 100, 20);
+  crit.target = 1;
+  crit.step(0.1);
+  assert.ok(crit.value > 0 && crit.value < 1);
+  const over = new Spring(0, 100, 30);
+  over.target = 1;
+  over.step(0.1);
+  assert.ok(over.value > 0 && over.value < 1);
+  setMotionTempo("quick");
+  assert.equal(getMotionTempo(), "quick");
+  setMotionTempo("default");
+  assert.equal(getMotionTempo(), "default");
+});
+
+test("DOM painter parses CSS gradients, stops, radii and region overlap", () => {
+  assert.deepEqual(splitTopLevel("rgb(255, 0, 0), linear-gradient(90deg, #f00, #00f)"), ["rgb(255, 0, 0)", "linear-gradient(90deg, #f00, #00f)"]);
+  const lin = parseLinearGradient("linear-gradient(90deg, #f00, #00f)", 0, 0, 240, 120);
+  assert.ok(lin);
+  assert.ok(Math.abs(lin.x0 - 0) < 1e-6 && Math.abs(lin.x1 - 240) < 1e-6);
+  assert.deepEqual(lin.stops, [{ color: "#f00", offset: 0 }, { color: "#00f", offset: 1 }]);
+  const dir = parseLinearGradient("linear-gradient(to bottom right, red 20%, green, blue 80%)", 10, 20, 100, 100);
+  assert.ok(dir && dir.stops.length === 3);
+  assert.ok(Math.abs(dir.stops[1].offset - 0.5) < 1e-6);
+  const rad = parseRadialGradient("radial-gradient(circle closest-side at 25% 50%, #fff, #000)", 0, 0, 200, 100);
+  assert.ok(rad);
+  assert.equal(rad.cx, 50);
+  assert.equal(rad.cy, 50);
+  assert.equal(rad.rx, 50);
+  const conic = parseConicGradient("conic-gradient(from 90deg at 50% 50%, red, blue)", 0, 0, 100, 100);
+  assert.ok(conic && conic.stops.length === 2);
+  assert.deepEqual(resolveRadii(["80px", "80px", "0px", "0px"], 100, 100), [50, 50, 0, 0]);
+  assert.equal(rectsOverlap({ x: 0, y: 0, w: 50, h: 50 }, { x: 40, y: 40, w: 50, h: 50 }), true);
+  assert.equal(rectsOverlap({ x: 0, y: 0, w: 50, h: 50 }, { x: 60, y: 0, w: 50, h: 50 }), false);
 });

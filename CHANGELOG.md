@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.2.0
+
+- Replace `SVG <foreignObject>` DOM capture with a zero-dependency Canvas2D DOM painter supporting region culling, gradients, per-corner radii, borders, `clip-path`, text layout via `Range.getClientRects()`, `<img>`/`<canvas>`/`<video>`/inline `<svg>`, LRU canvas pooling, and `texSubImage2D` texture updates.
+- Support composite HTML backdrops automatically under `source="auto"`.
+- Add 4 individual corner radii (`vec4` `uRadii`) for asymmetric CSS `border-radius`.
+- Render contour-hugging dual-layer SDF drop shadows (`shadow`, default `0.22`) directly in the fragment shader for all shapes and merged groups.
+- Upgrade chromatic dispersion to a 7-tap spectral integration pass when spread reaches subpixel thresholds, and add subtle warm inner-bevel caustics.
+- Blend per-child `tint` and press-glow smoothly across merged bridges in `edinstvo-glass-group`.
+- Replace explicit Euler springs with closed-form analytical damped harmonic oscillators (frame-rate independent at 60/120 Hz), adding out-of-phase hover/press liquid wobble, volume-preserving rubber-band `pull`, and `setMotionTempo` / `tempo` (`default` | `quick`).
+- Keep CSS fallback visible until the first WebGL2 frame paints (`data-glass-ready`) and restore WebGL surfaces cleanly after backdrop recovery or context restore.
+- Add container-aware `scroll` filtering, uniform diff-caching in `Renderer`, and a headless Chrome performance budget check (`npm run test:perf`).
+- Rebrand documentation and logo to **Glassy** (package name `@edinstvo/glass` and custom elements remain unchanged), add interactive recipes (`docs/recipes.md`) and `SKILL.md`.
+
 ## 1.1.6
 
 - Change the default material to a clearer, thicker lens. Thickness is 18 px, depth 12 px, refraction 0.65, transparency 0.96 and frost 0.18. Existing explicit settings retain their values.

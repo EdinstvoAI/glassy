@@ -13,6 +13,8 @@ const float SOFTNESS = 2.7;
 uniform sampler2D uBackdrop, uFrosted, uPathField;
 uniform vec4 uBoxes[MAX_SHAPES];
 uniform vec4 uForms[MAX_SHAPES];
+uniform vec4 uRadii[MAX_SHAPES];
+uniform vec4 uTints[MAX_SHAPES];
 uniform vec2 uPathGrid;
 uniform float uIor;
 uniform bool uPhysicalDispersion;
@@ -20,13 +22,19 @@ uniform int uDiagnostic;
 uniform int uCount;
 uniform vec2 uCanvas, uUvOrigin, uUvPerPx, uTexSize, uLightDir;
 uniform vec3 uTint, uTouch, uLightColor;
-uniform float uStrokeThickness;
+uniform float uStrokeThickness, uShadow;
 uniform float uViewY, uPad, uDpr, uPeak, uLensing, uVisibility, uLight, uTransparency, uThickness, uRefraction, uDepth, uDispersion, uFrost, uSplay, uBloom, uGlint, uRim, uLift, uLightSoftness, uLightDiffusion, uReflection, uFlow;
 out vec4 outColor;
 
-float roundedBox(vec2 p, vec2 b, float r) {
-  vec2 q = abs(p) - b + r;
-  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+float cornerFor(vec2 p, vec4 r) {
+  vec2 rs = p.x > 0.0 ? vec2(r.y, r.z) : vec2(r.x, r.w);
+  return p.y > 0.0 ? rs.y : rs.x;
+}
+
+float roundedBox(vec2 p, vec2 b, vec4 r) {
+  float cr = cornerFor(p, r);
+  vec2 q = abs(p) - b + cr;
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - cr;
 }
 
 float softMin(float a, float b) {
@@ -41,7 +49,7 @@ float blend(float a, float b, float k) {
 
 vec2 shapeDistance(vec2 p, vec2 b, int index) {
   float kind = uForms[index].z;
-  if (kind < 0.5) return vec2(roundedBox(p, b, uForms[index].x), 0.0);
+  if (kind < 0.5) return vec2(roundedBox(p, b, uRadii[index]), 0.0);
   if (kind > 3.5) { float d = length(p) - min(b.x, b.y); return vec2(d, -d); }
   if (kind > 2.5) {
     float aspect = max(uForms[index].w, 0.001);
@@ -75,7 +83,7 @@ vec2 field(vec2 p) {
     if (i >= uCount) break;
     vec2 c = p - uBoxes[i].xy;
     vec2 b = uBoxes[i].zw;
-    float r = uForms[i].x;
+    float r = cornerFor(c, uRadii[i]);
     vec2 shape = shapeDistance(c, b, i);
     float own = shape.x;
     float smoothOwn = own;
@@ -98,6 +106,24 @@ vec2 field(vec2 p) {
   return vec2(d, mix(-d, interior, transition));
 }
 
+// Smooth per-shape tint and press-glow interpolation across merged bridges
+vec4 blendShapeMaterial(vec2 p) {
+  if (uCount <= 1) return vec4(uTint, uTints[0].a);
+  vec4 acc = vec4(0.0);
+  float wSum = 0.0;
+  for (int i = 0; i < MAX_SHAPES; i++) {
+    if (i >= uCount) break;
+    vec2 c = p - uBoxes[i].xy;
+    vec2 b = uBoxes[i].zw;
+    float own = shapeDistance(c, b, i).x;
+    float k = max(uForms[i].y * 0.65, 6.0 * uDpr);
+    float w = exp(-max(own, 0.0) / k);
+    acc += uTints[i] * w;
+    wSum += w;
+  }
+  return wSum > 1e-5 ? acc / wSum : vec4(uTint, 0.0);
+}
+
 vec2 toUv(vec2 px) {
   return uUvOrigin + px * uUvPerPx;
 }
@@ -108,6 +134,26 @@ vec3 pick(vec2 px, float lod, float clarity) {
   vec3 frosted = texture(uFrosted, uv).rgb;
   if (clarity <= 0.0) return frosted;
   return mix(frosted, textureLod(uBackdrop, uv, lod).rgb, clarity);
+}
+
+// 7-tap spectral dispersion along [redAt, blueAt] for smooth optical chromatic separation
+vec3 spectralSample(vec2 redAt, vec2 blueAt, float squeeze, float clarity) {
+  float spreadPx = length(blueAt - redAt);
+  if (spreadPx < 0.2) {
+    vec2 mid = (redAt + blueAt) * 0.5;
+    return vec3(pick(redAt, squeeze, clarity).r, pick(mid, squeeze, clarity).g, pick(blueAt, squeeze, clarity).b);
+  }
+  float lod = max(squeeze, log2(max(spreadPx / 3.0, 1.0)));
+  vec3 sum = vec3(0.0);
+  // Normalized spectral weights across 7 taps from red (0) to violet/blue (1), each channel sums to 1.0
+  sum += pick(mix(redAt, blueAt, 0.000), lod, clarity) * vec3(0.36, 0.00, 0.00);
+  sum += pick(mix(redAt, blueAt, 0.167), lod, clarity) * vec3(0.34, 0.08, 0.00);
+  sum += pick(mix(redAt, blueAt, 0.333), lod, clarity) * vec3(0.22, 0.24, 0.00);
+  sum += pick(mix(redAt, blueAt, 0.500), lod, clarity) * vec3(0.08, 0.36, 0.08);
+  sum += pick(mix(redAt, blueAt, 0.667), lod, clarity) * vec3(0.00, 0.24, 0.22);
+  sum += pick(mix(redAt, blueAt, 0.833), lod, clarity) * vec3(0.00, 0.08, 0.34);
+  sum += pick(mix(redAt, blueAt, 1.000), lod, clarity) * vec3(0.00, 0.00, 0.36);
+  return sum;
 }
 
 void main() {
@@ -161,8 +207,9 @@ void main() {
   float grazing = 1.0 - n.z;
   float clarity = smoothstep(0.16, 0.66, grazing) * smoothstep(0.0, 4.0 * uDpr * uDpr, dot(refractionShift, refractionShift));
   vec3 col;
-  if (uDispersion <= 0.0) col = pick(at, squeeze, clarity);
-  else if (uPhysicalDispersion) {
+  if (uDispersion <= 0.0 || uIor <= 1.00001) {
+    col = pick(at, squeeze, clarity);
+  } else if (uPhysicalDispersion) {
     float redIor = max(1.0, uIor + uDispersion * 0.004 * (1.0 / (0.610 * 0.610) - 1.0 / (0.550 * 0.550)));
     float blueIor = uIor + uDispersion * 0.004 * (1.0 / (0.460 * 0.460) - 1.0 / (0.550 * 0.550));
     vec3 redRay = refract(vec3(0,0,-1), n, 1.0 / redIor);
@@ -170,14 +217,15 @@ void main() {
     vec2 factor = vec2(opticalPath * uRefraction * uLensing);
     vec2 redShift = redRay.xy / max(-redRay.z, 0.25) * factor;
     vec2 blueShift = blueRay.xy / max(-blueRay.z, 0.25) * factor;
-    col = vec3(pick(at + redShift - refractionShift, squeeze, clarity).r, pick(at, squeeze, clarity).g, pick(at + blueShift - refractionShift, squeeze, clarity).b);
+    col = spectralSample(at + redShift - refractionShift, at + blueShift - refractionShift, squeeze, clarity);
   } else {
     vec2 split = refractionShift * uDispersion * mix(0.12, 0.45, grazing);
-    col = vec3(pick(at - split, squeeze, clarity).r, pick(at, squeeze, clarity).g, pick(at + split, squeeze, clarity).b);
+    col = spectralSample(at - split, at + split, squeeze, clarity);
   }
 
+  vec4 shapeMat = blendShapeMaterial(px);
   col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 1.08);
-  col = mix(uTint, col, uTransparency);
+  col = mix(shapeMat.rgb, col, uTransparency);
   col = col * (1.0 + uLift) + uLift * 0.12;
   col += halo * uBloom * 0.22 * s;
 
@@ -194,6 +242,10 @@ void main() {
   vec3 halfVector = normalize(lightVector + vec3(0.0, 0.0, 1.0));
   float highlight = pow(max(dot(n, halfVector), 0.0), mix(160.0, 12.0, uLightSoftness));
   col += edgeLight * uGlint * uLight * uLightColor * highlight * (1.0 - uLightDiffusion * 0.5);
+
+  // Soft warm caustics along inner bevel opposite light source
+  float caustic = smoothstep(0.65, 0.96, s) * max(-toward, 0.0) * uLight * (1.0 - uFrost * 0.7) * 0.14 * uLensing;
+  col += vec3(1.0, 0.93, 0.85) * caustic;
 
   if (uReflection > 0.0) {
     vec3 reflectedRay = reflect(vec3(0.0, 0.0, -1.0), n);
@@ -212,11 +264,13 @@ void main() {
   float stroke = max(uStrokeThickness * uDpr, 0.001);
   float line = smoothstep(-1.6 * stroke, -0.6 * stroke, d) * step(0.001, uStrokeThickness);
   col += edgeLight * uRim * uLightColor * line * (0.18 + 0.82 * toward * toward);
-  col += touch * (0.16 + halo * 0.3);
+  col += (touch + shapeMat.a * 0.25) * (0.16 + halo * 0.3);
 
   vec3 inside = clamp(col, 0.0, 1.0) * mask;
   float rest = (1.0 - mask) * spill;
-  outColor = vec4(inside + spillColor * rest, mask + rest) * uVisibility;
+  float edgeFade = smoothstep(uPad, uPad * 0.25, d);
+  float shadowAlpha = (exp(-max(d, 0.0) / max(4.0 * uDpr, 1.0)) * 0.45 + exp(-max(d, 0.0) / max(14.0 * uDpr, 1.0)) * 0.35) * uShadow * edgeFade * (1.0 - mask);
+  outColor = vec4(inside + spillColor * rest, clamp(mask + rest + shadowAlpha, 0.0, 1.0)) * uVisibility;
 }`;
 
 const weights = Array.from({ length: 9 }, (_, i) => Math.exp(-i * i / 18));

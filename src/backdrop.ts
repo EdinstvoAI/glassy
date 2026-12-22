@@ -1,4 +1,4 @@
-import { captured } from "./capture.js";
+import { captured, capturedRegion, captureVersion, rectsOverlap } from "./capture.js";
 import { parseColor, prefersDark } from "./color.js";
 import { type Box, type Fit, fitBox } from "./geometry.js";
 
@@ -12,6 +12,7 @@ export interface Backdrop {
   height: number;
   map: Box;
   live: boolean;
+  version?: number;
 }
 
 const viewport = (): Box => ({ x: 0, y: 0, w: innerWidth, h: innerHeight });
@@ -78,7 +79,55 @@ function fromCapture(element: Element, content: boolean, onReady: () => void, re
   const canvas = captured(element, content, onReady, retry);
   if (!canvas) return null;
   const rect = element.getBoundingClientRect();
-  return { kind: "capture", image: canvas, width: canvas.width, height: canvas.height, map: { x: rect.left, y: rect.top, w: rect.width, h: rect.height }, live: false };
+  return {
+    kind: "capture",
+    image: canvas,
+    width: canvas.width,
+    height: canvas.height,
+    map: { x: rect.left, y: rect.top, w: rect.width, h: rect.height },
+    live: false,
+    version: captureVersion(canvas),
+  };
+}
+
+function fromRegion(host: HTMLElement, rect: DOMRect, onReady: () => void): Backdrop | null {
+  const margin = 48;
+  const region: Box = {
+    x: rect.left - margin,
+    y: rect.top - margin,
+    w: rect.width + margin * 2,
+    h: rect.height + margin * 2,
+  };
+  const result = capturedRegion(host, region, onReady);
+  if (!result) return null;
+  return {
+    kind: "capture",
+    image: result.canvas,
+    width: result.canvas.width,
+    height: result.canvas.height,
+    map: result.map,
+    live: false,
+    version: captureVersion(result.canvas),
+  };
+}
+
+function hasRichHtml(element: Element, host: HTMLElement, rect: DOMRect): boolean {
+  const style = getComputedStyle(element);
+  if (
+    parseFloat(style.borderTopWidth) > 0 ||
+    parseFloat(style.borderRightWidth) > 0 ||
+    parseFloat(style.borderBottomWidth) > 0 ||
+    parseFloat(style.borderLeftWidth) > 0
+  ) return true;
+  const region: Box = { x: rect.left - 32, y: rect.top - 32, w: rect.width + 64, h: rect.height + 64 };
+  for (const child of element.childNodes) {
+    if (child.nodeType === Node.TEXT_NODE && child.textContent?.trim()) return true;
+    if (child instanceof Element && child !== host && !host.contains(child) && !child.hasAttribute("data-engine")) {
+      const r = child.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0 && rectsOverlap({ x: r.left, y: r.top, w: r.width, h: r.height }, region)) return true;
+    }
+  }
+  return false;
 }
 
 function fromBackground(element: Element, onReady: () => void, retry: boolean): Backdrop | null | undefined {
@@ -112,6 +161,10 @@ function discover(host: HTMLElement, rect: DOMRect, onReady: () => void, retry: 
       const found = fromImage(element, onReady);
       if (found) return found;
       continue;
+    }
+    if (hasRichHtml(element, host, rect)) {
+      const found = fromRegion(host, rect, onReady);
+      if (found) return found;
     }
     const found = fromBackground(element, onReady, retry);
     if (found !== undefined) return found;

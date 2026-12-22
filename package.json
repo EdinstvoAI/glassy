@@ -1,7 +1,7 @@
 {
   "name": "@edinstvo/glass",
-  "version": "1.1.6",
-  "description": "Liquid glass for the web: one WebGL material that looks the same on macOS and Windows.",
+  "version": "1.2.0",
+  "description": "Glassy — liquid glass for the web: one WebGL material that looks the same on macOS and Windows.",
   "license": "MIT",
   "type": "module",
   "repository": {
@@ -42,6 +42,7 @@
     "build": "tsc",
     "test": "tsc && node --test test/core.test.js test/server.test.js",
     "test:browser": "tsc && node test/browser.mjs",
+    "test:perf": "tsc && node test/perf-budget.mjs",
     "demo": "tsc && node demo/serve.mjs",
     "prepublishOnly": "npm test"
   },

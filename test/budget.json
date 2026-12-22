@@ -1,0 +1,6 @@
+{
+  "maxWebglContexts": 1,
+  "maxTextureUploadsAfterSettle": 0,
+  "maxUniformCallsPerStaticFrame": 45,
+  "maxAverageFrameMs": 33
+}
