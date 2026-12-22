@@ -33,8 +33,8 @@ const maxTextures = 32;
 const maxTextureBytes = 64 * 1024 * 1024;
 const maxTextureSide = 4096;
 
-interface Blur { texture: WebGLTexture; across: WebGLTexture; width: number; height: number; frame: number }
-interface Texture { texture: WebGLTexture; width: number; height: number; frame: number; blurs: Map<number, Blur> }
+interface Blur { texture: WebGLTexture; across: WebGLTexture; width: number; height: number; frame: number; version: number }
+interface Texture { texture: WebGLTexture; width: number; height: number; frame: number; version: number; blurs: Map<number, Blur> }
 
 export class Renderer {
   private static instance: Renderer | null | undefined;
@@ -164,7 +164,7 @@ export class Renderer {
     const { gl } = this;
     const key = Math.round(sigma * 4) / 4;
     const cached = entry.blurs.get(key);
-    if (cached && cached.frame === entry.frame) return cached.texture;
+    if (cached && cached.frame === entry.frame && cached.version === entry.version) return cached.texture;
     if (cached) { entry.blurs.delete(key); entry.blurs.set(key, cached); }
     if (entry.blurs.size >= 4 && !cached) {
       const [oldest, stale] = entry.blurs.entries().next().value!;
@@ -179,7 +179,7 @@ export class Renderer {
     let blur = cached;
     if (!blur || blur.width !== width || blur.height !== height) {
       if (blur) { gl.deleteTexture(blur.texture); gl.deleteTexture(blur.across); }
-      blur = { texture: this.target(width, height), across: this.target(width, height), width, height, frame: -1 };
+      blur = { texture: this.target(width, height), across: this.target(width, height), width, height, frame: -1, version: -1 };
     }
     gl.useProgram(this.blurProgram);
     this.pass(entry.texture, blur.across, width, height, [1 / width, 0], Math.log2(1 / scale));
@@ -187,6 +187,7 @@ export class Renderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.useProgram(this.lens);
     blur.frame = entry.frame;
+    blur.version = entry.version;
     entry.blurs.set(key, blur);
     if (resized) this.trim(entry);
     return blur.texture;
@@ -258,10 +259,12 @@ export class Renderer {
   private bind(backdrop: Backdrop) {
     const { gl } = this;
     let entry = this.textures.get(backdrop.image);
+    const version = backdrop.version ?? -1;
     if (entry) {
       this.textures.delete(backdrop.image); this.textures.set(backdrop.image, entry);
       gl.bindTexture(gl.TEXTURE_2D, entry.texture);
-      if (!backdrop.live || entry.frame === this.frame) return entry;
+      const versionMatches = version === -1 || entry.version === version;
+      if ((!backdrop.live || entry.frame === this.frame) && versionMatches) return entry;
     } else {
       const texture = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -269,18 +272,23 @@ export class Renderer {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);
-      entry = { texture, width: 0, height: 0, frame: -1, blurs: new Map() };
+      entry = { texture, width: 0, height: 0, frame: -1, version: -1, blurs: new Map() };
       this.textures.set(backdrop.image, entry);
     }
     const pixels = this.shrink(backdrop);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-    gl.generateMipmap(gl.TEXTURE_2D);
     const width = pixels === this.downsample ? this.downsample.width : backdrop.width;
     const height = pixels === this.downsample ? this.downsample.height : backdrop.height;
     const sizeChanged = entry.width !== width || entry.height !== height;
+    if (!sizeChanged && entry.width > 0 && entry.height > 0) {
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    } else {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    }
+    gl.generateMipmap(gl.TEXTURE_2D);
     entry.width = width;
     entry.height = height;
     entry.frame = this.frame;
+    entry.version = version;
     if (sizeChanged) this.trim(entry);
     return entry;
   }

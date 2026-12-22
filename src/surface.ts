@@ -291,7 +291,7 @@ export class GlassSurface {
     this.live = this.options.live ?? (backdrop.live && backdrop.image instanceof HTMLVideoElement);
 
     const moving = this.moving;
-    const signature = `${rect.left},${rect.top},${rect.width},${rect.height},${backdrop.map.x},${backdrop.map.y},${backdrop.map.w},${backdrop.map.h}`;
+    const signature = `${rect.left},${rect.top},${rect.width},${rect.height},${backdrop.map.x},${backdrop.map.y},${backdrop.map.w},${backdrop.map.h},${backdrop.version ?? ""}`;
     const skip = !this.forced && !moving && !this.live && signature === this.signature;
     this.moved = false;
     if (skip) return false;

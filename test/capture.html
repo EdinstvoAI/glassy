@@ -61,11 +61,29 @@
       await checkGeometry(check, wait);
       const { checkRendering } = await import("/test/rendering.js");
       await checkRendering(check, wait);
+
+      // Composite HTML backdrop via source="auto" (Canvas2D DOM painter with region culling)
+      const composite = document.createElement("div");
+      composite.style.cssText = "position:fixed;left:300px;top:240px;width:200px;height:100px;background:linear-gradient(90deg,#f00,#00f);z-index:50;display:flex;align-items:center;justify-content:center;color:#fff;font:700 32px sans-serif";
+      composite.textContent = "HTML";
+      const autoGlass = document.createElement("edinstvo-glass");
+      autoGlass.style.cssText = "position:fixed;left:300px;top:240px;width:200px;height:100px;z-index:51";
+      autoGlass.material = { frost: 0, refraction: 0, dispersion: 0, light: 0, bloom: 0, rim: 0, lift: 0, transparency: 1 };
+      autoGlass.setAttribute("morph", "0");
+      document.body.append(composite, autoGlass);
+      try {
+        await wait(250);
+        const autoCanvas = autoGlass.shadowRoot.querySelector("canvas");
+        const dpr = Math.min(devicePixelRatio || 1, 2);
+        const leftPx = autoCanvas.getContext("2d").getImageData(Math.round(40 * dpr), Math.round(82 * dpr), 1, 1).data;
+        const rightPx = autoCanvas.getContext("2d").getImageData(Math.round(224 * dpr), Math.round(82 * dpr), 1, 1).data;
+        check("auto captures composite html backdrop", leftPx[0] > 180 && leftPx[2] < 80 && rightPx[2] > 180 && rightPx[0] < 80);
+      } finally { composite.remove(); autoGlass.remove(); }
     }
   } catch (reason) { error = [String(reason), reason?.stack].filter(Boolean).join("\n"); }
   try {
-    const decode = HTMLImageElement.prototype.decode;
-    HTMLImageElement.prototype.decode = () => Promise.reject(new Error("refused"));
+    const origGetImageData = CanvasRenderingContext2D.prototype.getImageData;
+    CanvasRenderingContext2D.prototype.getImageData = function() { throw new DOMException("Tainted", "SecurityError"); };
     const glass = document.createElement("edinstvo-glass");
     const target = document.createElement("div");
     target.id = "refused"; target.className = "box"; target.textContent = "x";
@@ -73,8 +91,8 @@
     glass.setAttribute("source", "#refused");
     glass.style.cssText = "width:80px;height:80px;position:fixed;top:0;left:0";
     document.body.append(glass);
-    await wait(1200);
-    HTMLImageElement.prototype.decode = decode;
+    await wait(600);
+    CanvasRenderingContext2D.prototype.getImageData = origGetImageData;
     check("falls back to css when refused", glass.dataset.engine === "css");
   } catch (reason) { error ??= [String(reason), reason?.stack].filter(Boolean).join("\n"); }
   HTMLCanvasElement.prototype.getContext = getContext;
