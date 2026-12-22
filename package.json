@@ -42,6 +42,7 @@
     "build": "tsc",
     "test": "tsc && node --test test/core.test.js test/server.test.js",
     "test:browser": "tsc && node test/browser.mjs",
+    "test:perf": "tsc && node test/perf-budget.mjs",
     "demo": "tsc && node demo/serve.mjs",
     "prepublishOnly": "npm test"
   },

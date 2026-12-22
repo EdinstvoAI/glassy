@@ -1,4 +1,15 @@
+import { type Radii } from "./capture.js";
 import { geometryDefaults, type Geometry } from "./geometry.js";
+
+export type MotionTempo = "default" | "quick";
+
+let globalTempo: MotionTempo = "default";
+export function setMotionTempo(tempo: MotionTempo) {
+  globalTempo = tempo === "quick" ? "quick" : "default";
+}
+export function getMotionTempo(): MotionTempo {
+  return globalTempo;
+}
 
 export interface Motion {
   follow: number;
@@ -7,6 +18,7 @@ export interface Motion {
   glow: number;
   morph: number;
   merge: number;
+  pull: number;
 }
 
 export const motionRanges: Record<keyof Motion, readonly [number, number]> = {
@@ -16,11 +28,12 @@ export const motionRanges: Record<keyof Motion, readonly [number, number]> = {
   glow: [0, 1],
   morph: [0, 1],
   merge: [0, 64],
+  pull: [0, 1],
 };
 
 export const motionKeys = Object.keys(motionRanges) as (keyof Motion)[];
-export const motionDefaults: Motion = { follow: 0.5, press: 0.5, jelly: 0.6, glow: 0.5, morph: 0.6, merge: 0 };
-export const still: Motion = { follow: 0, press: 0, jelly: 0, glow: 0, morph: 0, merge: 0 };
+export const motionDefaults: Motion = { follow: 0.5, press: 0.5, jelly: 0.6, glow: 0.5, morph: 0.6, merge: 0, pull: 0.35 };
+export const still: Motion = { follow: 0, press: 0, jelly: 0, glow: 0, morph: 0, merge: 0, pull: 0 };
 
 export function resolveMotion(...layers: (Partial<Motion> | undefined)[]): Motion {
   const result = { ...motionDefaults };
@@ -42,9 +55,46 @@ export class Spring {
     this.value = this.target = value;
   }
 
-  step(dt: number) {
-    this.velocity += ((this.target - this.value) * this.stiffness - this.velocity * this.damping) * dt;
-    this.value += this.velocity * dt;
+  /** Closed-form analytical damped harmonic oscillator (frame-rate independent). */
+  step(dt: number, tempoScale = 1) {
+    if (dt <= 0) return;
+    const k = this.stiffness * tempoScale * tempoScale;
+    const c = this.damping * tempoScale;
+    const omega = Math.sqrt(Math.max(k, 1e-6));
+    const zeta = c / (2 * omega);
+    const x0 = this.value - this.target;
+    const v0 = this.velocity;
+
+    let x: number;
+    let v: number;
+    if (zeta < 0.9995) {
+      const wd = omega * Math.sqrt(1 - zeta * zeta);
+      const decay = Math.exp(-zeta * omega * dt);
+      const cos = Math.cos(wd * dt);
+      const sin = Math.sin(wd * dt);
+      const b = (v0 + zeta * omega * x0) / wd;
+      x = decay * (x0 * cos + b * sin);
+      v = decay * ((b * wd - x0 * zeta * omega) * cos - (x0 * wd + b * zeta * omega) * sin);
+    } else if (zeta <= 1.0005) {
+      const decay = Math.exp(-omega * dt);
+      const a = x0;
+      const b = v0 + omega * x0;
+      x = decay * (a + b * dt);
+      v = decay * (b - omega * (a + b * dt));
+    } else {
+      const root = Math.sqrt(zeta * zeta - 1);
+      const r1 = -omega * (zeta - root);
+      const r2 = -omega * (zeta + root);
+      const c2 = (v0 - r1 * x0) / (r2 - r1);
+      const c1 = x0 - c2;
+      const e1 = Math.exp(r1 * dt);
+      const e2 = Math.exp(r2 * dt);
+      x = c1 * e1 + c2 * e2;
+      v = c1 * r1 * e1 + c2 * r2 * e2;
+    }
+
+    this.value = this.target + x;
+    this.velocity = v;
     if (this.settled) this.snap(this.target);
   }
 
@@ -64,14 +114,28 @@ export class Spring {
   }
 
   get settled() {
-    return Math.abs(this.target - this.value) < 0.01 && Math.abs(this.velocity) < 0.05;
+    const scale = Math.max(1, Math.abs(this.target));
+    return Math.abs(this.target - this.value) < 5e-4 * scale && Math.abs(this.velocity) < 5e-3 * scale;
   }
 }
 
 const liquid = () => new Spring(0, 190, 15);
 const clamp = (value: number, limit: number) => Math.max(-limit, Math.min(limit, value));
+const rubberBand = (delta: number, limit: number) => (limit * delta) / (limit + Math.abs(delta));
 
-export interface ShapeBox { x: number; y: number; halfW: number; halfH: number; radius: number; join: number; geometry: Geometry; aspect: number }
+export interface ShapeBox {
+  x: number;
+  y: number;
+  halfW: number;
+  halfH: number;
+  radius: number;
+  radii: Radii;
+  join: number;
+  geometry: Geometry;
+  aspect: number;
+  tint?: readonly [number, number, number];
+  glow: number;
+}
 
 export class Shape {
   x = liquid();
@@ -82,14 +146,24 @@ export class Shape {
   pointerY = new Spring();
   held = new Spring(0, 320, 22);
   glow = new Spring(0, 60, 14);
+  // Out-of-phase liquid wobble springs for tactile hover/press
+  hoverX = new Spring(0, 289, 14.3);
+  hoverY = new Spring(0, 144, 8.2);
+  dragX = new Spring(0, 260, 18);
+  dragY = new Spring(0, 260, 18);
   touchX = 0;
   touchY = 0;
+  private downX = 0;
+  private downY = 0;
   radius = 0;
+  radii: Radii = [0, 0, 0, 0];
+  tint?: readonly [number, number, number];
+  tempo: MotionTempo | null = null;
   geometry: Geometry = geometryDefaults;
   aspect = 1;
   placed = false;
   motion: Motion = motionDefaults;
-  private springs = [this.x, this.y, this.w, this.h, this.pointerX, this.pointerY, this.held, this.glow];
+  private springs = [this.x, this.y, this.w, this.h, this.pointerX, this.pointerY, this.held, this.glow, this.hoverX, this.hoverY, this.dragX, this.dragY];
   private cleanup: (() => void) | null = null;
 
   constructor(readonly element: HTMLElement, private wake: () => void) {}
@@ -106,22 +180,38 @@ export class Shape {
     const { element } = this;
     const aim = (event: PointerEvent) => {
       const rect = element.getBoundingClientRect();
-      this.pointerX.target = clamp(((event.clientX - rect.left) / rect.width) * 2 - 1, 1);
-      this.pointerY.target = clamp(((event.clientY - rect.top) / rect.height) * 2 - 1, 1);
+      this.pointerX.target = clamp(((event.clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1, 1);
+      this.pointerY.target = clamp(((event.clientY - rect.top) / Math.max(rect.height, 1)) * 2 - 1, 1);
       this.touchX = event.clientX;
       this.touchY = event.clientY;
+      if (this.pressed && this.motion.pull > 0) {
+        const limit = 18 * this.motion.pull;
+        this.dragX.target = rubberBand(event.clientX - this.downX, limit);
+        this.dragY.target = rubberBand(event.clientY - this.downY, limit);
+      }
       this.wake();
+    };
+    const enter = () => {
+      if (this.motion.jelly > 0) {
+        this.hoverX.target = 1;
+        this.hoverY.target = 1;
+        this.wake();
+      }
     };
     const leave = () => {
       if (this.pressed) return;
       this.pointerX.target = this.pointerY.target = 0;
+      this.hoverX.target = this.hoverY.target = 0;
       this.wake();
     };
     const down = (event: PointerEvent) => {
-      aim(event);
+      this.downX = event.clientX;
+      this.downY = event.clientY;
       this.held.target = 1;
       this.glow.target = 1;
-      this.wake();
+      this.hoverX.target = 1;
+      this.hoverY.target = 1;
+      aim(event);
       addEventListener("pointermove", aim);
     };
     const up = () => {
@@ -129,14 +219,18 @@ export class Shape {
       removeEventListener("pointermove", aim);
       this.held.target = this.glow.target = 0;
       this.pointerX.target = this.pointerY.target = 0;
+      this.hoverX.target = this.hoverY.target = 0;
+      this.dragX.target = this.dragY.target = 0;
       this.wake();
     };
+    element.addEventListener("pointerenter", enter);
     element.addEventListener("pointermove", aim);
     element.addEventListener("pointerleave", leave);
     element.addEventListener("pointerdown", down);
     addEventListener("pointerup", up);
     addEventListener("pointercancel", up);
     this.cleanup = () => {
+      element.removeEventListener("pointerenter", enter);
       element.removeEventListener("pointermove", aim);
       element.removeEventListener("pointerleave", leave);
       element.removeEventListener("pointerdown", down);
@@ -181,21 +275,49 @@ export class Shape {
   }
 
   step(dt: number) {
+    const tempo = this.tempo ?? globalTempo;
+    const tempoScale = tempo === "quick" ? 1.45 : 1;
     const stiffness = 420 - 300 * this.motion.morph;
     for (const spring of [this.x, this.y, this.w, this.h]) spring.tune(stiffness);
-    for (const spring of this.springs) spring.step(dt);
+    for (const spring of this.springs) spring.step(dt, tempoScale);
   }
 
   box(scale: number): ShapeBox {
-    const { press, jelly, merge } = this.motion;
+    const { press, jelly, merge, pull: pullWeight, glow: glowWeight } = this.motion;
     const swell = 1 + this.held.value * press * 0.12;
-    const pull = this.held.value * jelly * 0.1 * (Math.abs(this.pointerX.value) - Math.abs(this.pointerY.value));
+    const wobbleX = this.hoverX.value * jelly * 0.025;
+    const wobbleY = this.hoverY.value * jelly * 0.025;
+    const pullBias = this.held.value * jelly * 0.1 * (Math.abs(this.pointerX.value) - Math.abs(this.pointerY.value));
     const speedX = clamp(this.x.velocity / 2400, 0.22) * jelly * 1.6;
     const speedY = clamp(this.y.velocity / 2400, 0.22) * jelly * 1.6;
     const squash = Math.abs(speedX) - Math.abs(speedY);
-    const halfW = Math.max(this.w.value, 0) / 2 * swell * (1 + pull + squash) * scale;
-    const halfH = Math.max(this.h.value, 0) / 2 * swell * (1 - pull - squash) * scale;
+    // Volume-preserving rubber-band stretch
+    const kx = Math.abs(this.dragX.value) / 140 * pullWeight;
+    const ky = Math.abs(this.dragY.value) / 140 * pullWeight;
+    const stretchX = (1 + kx) / Math.sqrt(1 + ky);
+    const stretchY = (1 + ky) / Math.sqrt(1 + kx);
+    const halfW = Math.max(this.w.value, 0) / 2 * swell * (1 + wobbleX + pullBias + squash) * stretchX * scale;
+    const halfH = Math.max(this.h.value, 0) / 2 * swell * (1 + wobbleY - pullBias - squash) * stretchY * scale;
     this.element.style.setProperty("--glass-scale", swell.toFixed(4));
-    return { x: this.x.value, y: this.y.value, halfW, halfH, radius: Math.min(this.radius, halfW, halfH), join: merge, geometry: this.geometry, aspect: this.aspect };
+    const cap = Math.min(halfW, halfH);
+    const radii: Radii = [
+      Math.min(this.radii[0], cap),
+      Math.min(this.radii[1], cap),
+      Math.min(this.radii[2], cap),
+      Math.min(this.radii[3], cap),
+    ];
+    return {
+      x: this.x.value + this.dragX.value,
+      y: this.y.value + this.dragY.value,
+      halfW,
+      halfH,
+      radius: Math.min(this.radius, cap),
+      radii,
+      join: merge,
+      geometry: this.geometry,
+      aspect: this.aspect,
+      tint: this.tint,
+      glow: this.glow.value * glowWeight,
+    };
   }
 }

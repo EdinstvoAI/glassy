@@ -1,10 +1,11 @@
 import { type Backdrop, type GlassSource, resolveBackdrop } from "./backdrop.js";
+import { resolveRadii } from "./capture.js";
 import { resolveTint, prefersDark } from "./color.js";
 import { BackdropAnalyzer, adaptiveMaterial, type BackdropAnalysis, type Rgb } from "./adaptation.js";
 import { AdaptiveTransition, type AdaptiveAppearance } from "./adaptive-transition.js";
 import { cornerRadius, lightVector, softPeak, uvTransform, readGeometry, shapeCodes, type GeometryLayer } from "./geometry.js";
 import { GeometryAtlas } from "./distance-field.js";
-import { type Motion, Shape, type ShapeBox, Spring, motionKeys, resolveMotion, still } from "./interaction.js";
+import { type Motion, type MotionTempo, Shape, type ShapeBox, Spring, motionKeys, resolveMotion, still } from "./interaction.js";
 import { type Material, type MaterialLayer, type SceneLight, kebab, numericKeys, readValue, resolveMaterial, sceneLayer, stackLayers } from "./material.js";
 import { Renderer, maxShapes } from "./renderer.js";
 
@@ -71,19 +72,41 @@ function nudgeAll() {
   for (const surface of surfaces) surface.nudge();
 }
 
+function onScroll(event: Event) {
+  const target = event.target;
+  if (!target || target === document || target === document.documentElement || target === document.body) {
+    nudgeAll();
+    return;
+  }
+  if (target instanceof Element) {
+    const r = target.getBoundingClientRect();
+    const box: Frame = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    for (const surface of surfaces) {
+      if (surface.affectedByScroll(target, box)) surface.nudge();
+    }
+  }
+}
+
 function restyleAll() {
   for (const surface of surfaces) surface.restyle();
+}
+
+function onContextLost() {
+  for (const surface of surfaces) surface.markUnready();
 }
 
 function listen() {
   if (listening) return;
   listening = true;
-  addEventListener("scroll", nudgeAll, { capture: true, passive: true });
+  addEventListener("scroll", onScroll, { capture: true, passive: true });
   addEventListener("resize", nudgeAll, { passive: true });
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", restyleAll);
   for (const query of ["(prefers-contrast: more)", "(prefers-reduced-transparency: reduce)", "(forced-colors: active)"]) matchMedia(query).addEventListener("change", restyleAll);
   new MutationObserver(restyleAll).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  if (Renderer.shared) Renderer.shared.onRestore = restyleAll;
+  if (Renderer.shared) {
+    Renderer.shared.onLost = onContextLost;
+    Renderer.shared.onRestore = restyleAll;
+  }
 }
 
 export class GlassSurface {
@@ -99,6 +122,7 @@ export class GlassSurface {
   private moved = false;
   private live = false;
   private connected = false;
+  private fallenBack = false;
   private signature = "";
   private material = resolveMaterial();
   private lightColor: readonly [number, number, number] = [1, 1, 1];
@@ -110,6 +134,8 @@ export class GlassSurface {
   private settle: (() => void) | null = null;
   private boxes = new Float32Array(maxShapes * 4);
   private forms = new Float32Array(maxShapes * 4);
+  private radii = new Float32Array(maxShapes * 4);
+  private tints = new Float32Array(maxShapes * 4);
   private geometryAtlas: GeometryAtlas | null = null;
   private layer = 0;
   private analyzer: BackdropAnalyzer | null = null;
@@ -131,7 +157,9 @@ export class GlassSurface {
       return;
     }
     this.host.dataset.engine = "webgl";
+    delete this.host.dataset.glassReady;
     this.connected = true;
+    this.fallenBack = false;
     surfaces.add(this);
     this.visibility.observe(this.host);
     if (!this.group) this.track(this.host);
@@ -145,15 +173,27 @@ export class GlassSurface {
   disconnect() {
     this.adaptationTransition = null; this.adaptationTarget = null; this.naturalForeground = null;
     delete this.host.dataset.glassAdapting;
+    delete this.host.dataset.glassReady;
     this.analyzer?.destroy(); this.analyzer = null;
     this.host.style.removeProperty("--glass-foreground");
     delete this.host.dataset.glassContrast;
     this.connected = false;
+    this.fallenBack = false;
     surfaces.delete(this);
     this.resize.disconnect();
     this.visibility.disconnect();
     for (const shape of this.shapes.values()) shape.detach();
     this.shapes.clear();
+  }
+
+  markUnready() {
+    delete this.host.dataset.glassReady;
+    for (const element of this.shapes.keys()) delete element.dataset.glassReady;
+  }
+
+  affectedByScroll(target: Element, box: Frame) {
+    if (target.contains(this.host)) return true;
+    return Boolean(this.frame && overlap(this.frame, box));
   }
 
   track(element: HTMLElement) {
@@ -175,7 +215,13 @@ export class GlassSurface {
 
   set(options: GlassOptions) {
     this.options = { ...this.options, ...options };
-    if (this.connected) this.restyle();
+    if (this.connected) {
+      if (this.fallenBack && Renderer.shared) {
+        this.fallenBack = false;
+        surfaces.add(this);
+      }
+      this.restyle();
+    }
   }
 
   show() {
@@ -187,6 +233,11 @@ export class GlassSurface {
   }
 
   private fade(target: number) {
+    if (this.settle) {
+      const prev = this.settle;
+      this.settle = null;
+      prev();
+    }
     this.appear.target = target;
     this.invalidate();
     return new Promise<void>((resolve) => {
@@ -195,6 +246,10 @@ export class GlassSurface {
   }
 
   invalidate() {
+    if (this.connected && this.fallenBack && Renderer.shared) {
+      this.fallenBack = false;
+      surfaces.add(this);
+    }
     this.forced = true;
     wake();
   }
@@ -225,7 +280,7 @@ export class GlassSurface {
     this.moreContrast = matchMedia("(prefers-contrast: more)").matches;
     this.reduceTransparency = matchMedia("(prefers-reduced-transparency: reduce)").matches;
     this.forcedColors = matchMedia("(forced-colors: active)").matches;
-    this.canvas.hidden = this.forcedColors;
+    this.canvas.hidden = this.forcedColors || this.fallenBack;
     if (this.material.adaptation === "off" || !this.material.adaptationStrength) {
       this.analyzer?.destroy(); this.analyzer = null;
       delete this.host.dataset.glassContrast;
@@ -241,10 +296,20 @@ export class GlassSurface {
     this.tint = resolveTint(this.material.tint);
     this.lightColor = resolveTint(this.material.lightColor);
     const base = resolveMotion(this.options.motion, readMotion(this.host));
+    const hostTempo = this.host.getAttribute("tempo") as MotionTempo | null;
     for (const shape of this.shapes.values()) {
       const { element } = shape;
+      const cs = getComputedStyle(element);
       shape.motion = this.reduced ? still : element === this.host ? base : resolveMotion(base, readMotion(element));
-      shape.radius = cornerRadius(getComputedStyle(element).borderTopLeftRadius, element.offsetWidth, element.offsetHeight);
+      shape.radius = cornerRadius(cs.borderTopLeftRadius, element.offsetWidth, element.offsetHeight);
+      shape.radii = resolveRadii(
+        [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius],
+        element.offsetWidth,
+        element.offsetHeight,
+      );
+      const childTint = element !== this.host ? (element.getAttribute("tint") ?? cs.getPropertyValue("--glass-tint").trim()) : "";
+      shape.tint = childTint ? resolveTint(childTint) : undefined;
+      shape.tempo = (element.getAttribute("tempo") as MotionTempo | null) ?? hostTempo;
       shape.geometry = readGeometry(element, this.options.geometry);
       shape.aspect = element.offsetWidth / Math.max(1, element.offsetHeight);
     }
@@ -423,6 +488,9 @@ export class GlassSurface {
       this.boxes.set([(box.x - left) * dpr, (box.y - top) * dpr, box.halfW * dpr, box.halfH * dpr], index * 4);
       const geometry = box.geometry;
       this.forms.set([box.radius * dpr, box.join * dpr, shapeCodes[geometry.shape], geometry.shape === "path" ? box.aspect : geometry.curvature], index * 4);
+      this.radii.set([box.radii[0] * dpr, box.radii[1] * dpr, box.radii[2] * dpr, box.radii[3] * dpr], index * 4);
+      const st = box.tint ?? tint;
+      this.tints.set([st[0], st[1], st[2], box.glow], index * 4);
       peak = Math.min(peak, (geometry.shape === "rounded-rect" ? softPeak(box.halfW, box.halfH, box.radius) : Math.min(box.halfW, box.halfH)) * dpr);
     });
     const paths = list.some(box => box.geometry.shape === "path") ? (this.geometryAtlas ??= new GeometryAtlas()).update(list) : undefined;
@@ -444,6 +512,8 @@ export class GlassSurface {
       pad: pad * dpr,
       boxes: this.boxes,
       forms: this.forms,
+      radii: this.radii,
+      tints: this.tints,
       paths,
       count: list.length,
       peak: Math.max(peak, 1),
@@ -457,6 +527,13 @@ export class GlassSurface {
       lightColor: this.lightColor,
       material,
     });
+    this.canvas.hidden = this.forcedColors;
+    this.host.dataset.engine = "webgl";
+    this.host.dataset.glassReady = "";
+    for (const element of this.shapes.keys()) {
+      element.dataset.engine = "webgl";
+      element.dataset.glassReady = "";
+    }
     this.frame = frame;
     for (const other of surfaces) {
       if (other !== this && other.frame && overlap(other.frame, frame) && other.above(this)) other.invalidate();
@@ -468,10 +545,15 @@ export class GlassSurface {
     this.adaptationTransition = null; this.adaptationTarget = null; this.naturalForeground = null;
     delete this.host.dataset.glassAdapting;
     delete this.host.dataset.glassContrast;
+    delete this.host.dataset.glassReady;
     if (this.material.foreground === "auto") this.host.style.removeProperty("--glass-foreground");
     this.host.dataset.engine = "css";
-    for (const element of this.shapes.keys()) element.dataset.engine = "css";
+    for (const element of this.shapes.keys()) {
+      element.dataset.engine = "css";
+      delete element.dataset.glassReady;
+    }
     this.canvas.hidden = true;
+    this.fallenBack = true;
     surfaces.delete(this);
   }
 }

@@ -13,6 +13,8 @@ export interface DrawJob {
   pad: number;
   boxes: Float32Array;
   forms: Float32Array;
+  radii: Float32Array;
+  tints: Float32Array;
   count: number;
   peak: number;
   appear: number;
@@ -28,7 +30,7 @@ export interface DrawJob {
   diagnostic?: 0 | 1 | 2;
 }
 
-const uniformNames = ["uBoxes", "uForms", "uCount", "uCanvas", "uUvOrigin", "uUvPerPx", "uTexSize", "uLightDir", "uLightColor", "uLightSoftness", "uLightDiffusion", "uReflection", "uFlow", "uTint", "uTouch", "uViewY", "uPad", "uDpr", "uPeak", "uAppear", "uLight", "uTransparency", "uThickness", "uRefraction", "uDepth", "uDispersion", "uFrost", "uSplay", "uBloom", "uGlint", "uRim", "uLift"] as const;
+const uniformNames = ["uBoxes", "uForms", "uRadii", "uTints", "uCount", "uCanvas", "uUvOrigin", "uUvPerPx", "uTexSize", "uLightDir", "uLightColor", "uLightSoftness", "uLightDiffusion", "uReflection", "uFlow", "uTint", "uTouch", "uViewY", "uPad", "uDpr", "uPeak", "uAppear", "uLight", "uTransparency", "uThickness", "uRefraction", "uDepth", "uDispersion", "uFrost", "uSplay", "uBloom", "uGlint", "uRim", "uLift", "uShadow"] as const;
 const maxTextures = 32;
 const maxTextureBytes = 64 * 1024 * 1024;
 const maxTextureSide = 4096;
@@ -46,10 +48,12 @@ export class Renderer {
     return Renderer.instance;
   }
 
+  onLost: (() => void) | null = null;
   onRestore: (() => void) | null = null;
   private canvas = document.createElement("canvas");
   private gl!: WebGL2RenderingContext;
   private uniforms = {} as Record<(typeof uniformNames)[number], WebGLUniformLocation | null>;
+  private uniformCache = new Map<WebGLUniformLocation, string>();
   private strokeUniform: WebGLUniformLocation | null = null;
   private blurUniforms = {} as Record<"uStep" | "uInvSize" | "uLod", WebGLUniformLocation | null>;
   private downsample = document.createElement("canvas");
@@ -75,11 +79,14 @@ export class Renderer {
     this.canvas.addEventListener("webglcontextlost", (event) => {
       event.preventDefault();
       this.lost = true;
+      this.uniformCache.clear();
+      this.onLost?.();
     });
     this.canvas.addEventListener("webglcontextrestored", () => {
       this.lost = false;
       this.textures.clear();
       this.pathTextures.clear();
+      this.uniformCache.clear();
       this.compile();
       this.onRestore?.();
     });
@@ -293,6 +300,38 @@ export class Renderer {
     return entry;
   }
 
+  private set1f(loc: WebGLUniformLocation | null, a: number) {
+    if (!loc) return;
+    const key = `1f:${a}`;
+    if (this.uniformCache.get(loc) === key) return;
+    this.uniformCache.set(loc, key);
+    this.gl.uniform1f(loc, a);
+  }
+
+  private set1i(loc: WebGLUniformLocation | null, a: number) {
+    if (!loc) return;
+    const key = `1i:${a}`;
+    if (this.uniformCache.get(loc) === key) return;
+    this.uniformCache.set(loc, key);
+    this.gl.uniform1i(loc, a);
+  }
+
+  private set2f(loc: WebGLUniformLocation | null, a: number, b: number) {
+    if (!loc) return;
+    const key = `2f:${a},${b}`;
+    if (this.uniformCache.get(loc) === key) return;
+    this.uniformCache.set(loc, key);
+    this.gl.uniform2f(loc, a, b);
+  }
+
+  private set3f(loc: WebGLUniformLocation | null, a: number, b: number, c: number) {
+    if (!loc) return;
+    const key = `3f:${a},${b},${c}`;
+    if (this.uniformCache.get(loc) === key) return;
+    this.uniformCache.set(loc, key);
+    this.gl.uniform3f(loc, a, b, c);
+  }
+
   /** Throws on a tainted source: a cross-origin image without CORS headers can't reach the GPU. */
   draw(job: DrawJob) {
     if (this.lost) return;
@@ -318,42 +357,45 @@ export class Renderer {
     gl.scissor(0, viewY, width, height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.uniform2f(u.uCanvas, width, height);
+    this.set2f(u.uCanvas, width, height);
     gl.uniform4fv(u.uBoxes, job.boxes);
     gl.uniform4fv(u.uForms, job.forms);
-    gl.uniform1i(u.uCount, job.count);
-    gl.uniform1f(u.uPeak, job.peak);
-    gl.uniform1f(u.uAppear, job.appear);
-    gl.uniform3f(u.uTouch, job.touch[0], job.touch[1], job.touch[2]);
-    gl.uniform2f(u.uUvOrigin, job.uvOrigin[0], job.uvOrigin[1]);
-    gl.uniform2f(u.uUvPerPx, job.uvPerPixel[0], job.uvPerPixel[1]);
-    gl.uniform2f(u.uTexSize, texture.width, texture.height);
-    gl.uniform2f(u.uLightDir, job.lightDir[0], job.lightDir[1]);
-    gl.uniform3f(u.uTint, job.tint[0], job.tint[1], job.tint[2]);
-    gl.uniform1f(u.uViewY, viewY);
-    gl.uniform1f(u.uPad, job.pad);
-    gl.uniform1f(u.uDpr, job.dpr);
-    gl.uniform1f(u.uLight, m.light);
-    gl.uniform3f(u.uLightColor, job.lightColor[0], job.lightColor[1], job.lightColor[2]);
-    gl.uniform1f(u.uLightSoftness, m.lightSoftness);
-    gl.uniform1f(u.uLightDiffusion, m.lightDiffusion);
-    gl.uniform1f(u.uReflection, m.reflection);
-    gl.uniform1f(u.uFlow, m.dynamicRefraction);
-    gl.uniform1f(u.uTransparency, m.transparency);
-    gl.uniform1f(u.uThickness, m.thickness);
-    gl.uniform1f(this.strokeUniform, m.strokeThickness);
-    gl.uniform1f(this.iorUniform, m.ior);
-    gl.uniform1i(this.dispersionModeUniform, m.dispersionMode === "physical" ? 1 : 0);
-    gl.uniform1i(this.diagnosticUniform, job.diagnostic ?? 0);
-    gl.uniform1f(u.uRefraction, m.refraction);
-    gl.uniform1f(u.uDepth, m.depth);
-    gl.uniform1f(u.uDispersion, m.dispersion);
-    gl.uniform1f(u.uFrost, m.frost);
-    gl.uniform1f(u.uSplay, m.splay);
-    gl.uniform1f(u.uBloom, m.bloom);
-    gl.uniform1f(u.uGlint, m.glint);
-    gl.uniform1f(u.uRim, m.rim);
-    gl.uniform1f(u.uLift, m.lift);
+    gl.uniform4fv(u.uRadii, job.radii);
+    gl.uniform4fv(u.uTints, job.tints);
+    this.set1i(u.uCount, job.count);
+    this.set1f(u.uPeak, job.peak);
+    this.set1f(u.uAppear, job.appear);
+    this.set3f(u.uTouch, job.touch[0], job.touch[1], job.touch[2]);
+    this.set2f(u.uUvOrigin, job.uvOrigin[0], job.uvOrigin[1]);
+    this.set2f(u.uUvPerPx, job.uvPerPixel[0], job.uvPerPixel[1]);
+    this.set2f(u.uTexSize, texture.width, texture.height);
+    this.set2f(u.uLightDir, job.lightDir[0], job.lightDir[1]);
+    this.set3f(u.uTint, job.tint[0], job.tint[1], job.tint[2]);
+    this.set1f(u.uViewY, viewY);
+    this.set1f(u.uPad, job.pad);
+    this.set1f(u.uDpr, job.dpr);
+    this.set1f(u.uLight, m.light);
+    this.set3f(u.uLightColor, job.lightColor[0], job.lightColor[1], job.lightColor[2]);
+    this.set1f(u.uLightSoftness, m.lightSoftness);
+    this.set1f(u.uLightDiffusion, m.lightDiffusion);
+    this.set1f(u.uReflection, m.reflection);
+    this.set1f(u.uFlow, m.dynamicRefraction);
+    this.set1f(u.uTransparency, m.transparency);
+    this.set1f(u.uThickness, m.thickness);
+    this.set1f(this.strokeUniform, m.strokeThickness);
+    this.set1f(this.iorUniform, m.ior);
+    this.set1i(this.dispersionModeUniform, m.dispersionMode === "physical" ? 1 : 0);
+    this.set1i(this.diagnosticUniform, job.diagnostic ?? 0);
+    this.set1f(u.uRefraction, m.refraction);
+    this.set1f(u.uDepth, m.depth);
+    this.set1f(u.uDispersion, m.dispersion);
+    this.set1f(u.uFrost, m.frost);
+    this.set1f(u.uSplay, m.splay);
+    this.set1f(u.uBloom, m.bloom);
+    this.set1f(u.uGlint, m.glint);
+    this.set1f(u.uRim, m.rim);
+    this.set1f(u.uLift, m.lift);
+    this.set1f(u.uShadow, m.shadow);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     // ── the drawing buffer is only valid until this task ends, so copy out right here
     job.target.clearRect(0, 0, width, height);

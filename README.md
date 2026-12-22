@@ -11,21 +11,49 @@ At its core is a WebGL lens that bends light through a curved edge, splits colou
 
 See the full documentation, with a playground and examples, at [glass.makark.ru/docs](https://glass.makark.ru/docs/).
 
-## npm
+## Quick start
 
-To install from npm:
+### 1. With a bundler (Vite, Next.js, Webpack, Rollup)
 
 ```bash
 npm i @edinstvo/glass
 ```
 
-```html
-<script type="module">
-  import "@edinstvo/glass/define";
-</script>
-
-<edinstvo-glass frost="0.4" refraction="0.5">Hello</edinstvo-glass>
+```js
+import "@edinstvo/glass/define";
 ```
+
+```html
+<div style="padding: 48px; background: linear-gradient(135deg, #ff6b4a, #ffd166, #118ab2);">
+  <edinstvo-glass frost="0.22" refraction="0.65" style="padding: 16px 28px; color: #fff; font: 600 18px sans-serif;">
+    Hello Glassy
+  </edinstvo-glass>
+</div>
+```
+
+### 2. Plain HTML without a build step
+
+Serve a single `index.html` from any static server (e.g. `npx serve .` or `python3 -m http.server`) using an import map or CDN URL:
+
+```html
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: linear-gradient(135deg, #ff6b4a, #ffd166, #118ab2); }
+  edinstvo-glass { padding: 18px 32px; color: #fff; font: 600 20px system-ui, sans-serif; }
+</style>
+<script type="module">
+  import "https://esm.sh/@edinstvo/glass/define";
+</script>
+<edinstvo-glass frost="0.2" refraction="0.65" dispersion="0.3">Hello Glassy</edinstvo-glass>
+```
+
+> **Troubleshooting:**
+> - *Nothing renders / bare `<edinstvo-glass>` tag:* make sure the module import resolved (plain browsers require a full URL or `<script type="importmap">`, not a bare `@edinstvo/glass/define` specifier).
+> - *Glass looks flat:* ensure there is a visible backdrop behind the element (gradient, image, canvas, video, or HTML content) and give `<edinstvo-glass>` non-zero width/height or padding.
+> - *CSS fallback (`data-engine="css"`):* WebGL2 is disabled or a cross-origin `<img>` lacks `crossorigin="anonymous"` CORS headers. See the [Backdrop guide](https://glass.makark.ru/docs/backdrop/).
+
+See [docs/recipes.md](docs/recipes.md) for copy-paste UI patterns (travelling lens tabs, droplet action buttons, slide-to-confirm, morphing popovers) and [SKILL.md](SKILL.md) for AI coding agent integration.
 
 ## Exports
 

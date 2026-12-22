@@ -78,7 +78,49 @@
         const leftPx = autoCanvas.getContext("2d").getImageData(Math.round(40 * dpr), Math.round(82 * dpr), 1, 1).data;
         const rightPx = autoCanvas.getContext("2d").getImageData(Math.round(224 * dpr), Math.round(82 * dpr), 1, 1).data;
         check("auto captures composite html backdrop", leftPx[0] > 180 && leftPx[2] < 80 && rightPx[2] > 180 && rightPx[0] < 80);
+        check("sets data-glass-ready after first webgl frame", autoGlass.hasAttribute("data-glass-ready"));
       } finally { composite.remove(); autoGlass.remove(); }
+
+      // Asymmetric 4-corner border-radius (#10)
+      const asymSrc = document.createElement("canvas"); asymSrc.width = asymSrc.height = 100;
+      const asymCtx = asymSrc.getContext("2d"); asymCtx.fillStyle = "#00ff00"; asymCtx.fillRect(0, 0, 100, 100);
+      const asymGlass = document.createElement("edinstvo-glass");
+      asymGlass.style.cssText = "position:fixed;left:540px;top:240px;width:100px;height:100px;border-radius:48px 0 0 0;z-index:52";
+      asymGlass.source = asymSrc;
+      asymGlass.material = { frost: 0, refraction: 0, dispersion: 0, light: 0, bloom: 0, rim: 0, lift: 0, shadow: 0, transparency: 1 };
+      asymGlass.setAttribute("morph", "0");
+      document.body.append(asymGlass);
+      try {
+        await wait(200);
+        const c = asymGlass.shadowRoot.querySelector("canvas"), dpr = Math.min(devicePixelRatio || 1, 2);
+        const tlA = c.getContext("2d").getImageData(Math.round(36 * dpr), Math.round(36 * dpr), 1, 1).data[3];
+        const trA = c.getContext("2d").getImageData(Math.round(128 * dpr), Math.round(36 * dpr), 1, 1).data[3];
+        check("supports 4 individual corner radii", tlA < 40 && trA > 240);
+      } finally { asymGlass.remove(); }
+
+      // Fallback recovery: valid canvas -> broken selector -> css -> valid blue canvas -> webgl (#4, #12)
+      const recA = document.createElement("canvas"); recA.width = recA.height = 80;
+      recA.getContext("2d").fillStyle = "#ff0000"; recA.getContext("2d").fillRect(0, 0, 80, 80);
+      const recB = document.createElement("canvas"); recB.width = recB.height = 80;
+      recB.getContext("2d").fillStyle = "#0000ff"; recB.getContext("2d").fillRect(0, 0, 80, 80);
+      const recGlass = document.createElement("edinstvo-glass");
+      recGlass.style.cssText = "position:fixed;left:660px;top:240px;width:80px;height:80px;z-index:52";
+      recGlass.source = recA;
+      recGlass.material = { frost: 0, refraction: 0, dispersion: 0, light: 0, bloom: 0, rim: 0, lift: 0, shadow: 0, transparency: 1 };
+      recGlass.setAttribute("morph", "0");
+      document.body.append(recGlass);
+      try {
+        await wait(200);
+        const okInitial = recGlass.dataset.engine === "webgl" && recGlass.hasAttribute("data-glass-ready");
+        recGlass.source = "[invalid selector";
+        await wait(200);
+        const okFallback = recGlass.dataset.engine === "css" && !recGlass.hasAttribute("data-glass-ready");
+        recGlass.source = recB;
+        await wait(200);
+        const c = recGlass.shadowRoot.querySelector("canvas"), dpr = Math.min(devicePixelRatio || 1, 2);
+        const px = c.getContext("2d").getImageData(Math.round(72 * dpr), Math.round(72 * dpr), 1, 1).data;
+        check("recovers from css fallback when source becomes valid", okInitial && okFallback && recGlass.dataset.engine === "webgl" && recGlass.hasAttribute("data-glass-ready") && px[2] > 200 && px[0] < 40);
+      } finally { recGlass.remove(); }
     }
   } catch (reason) { error = [String(reason), reason?.stack].filter(Boolean).join("\n"); }
   try {
