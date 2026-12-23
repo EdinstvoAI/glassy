@@ -377,11 +377,11 @@ void main() {
     col = mix(col, mirrored, clamp(envStrength * fresnel, 0.0, 0.85));
   }
 
-  // Luma-adaptive anti-aliased outer hairline (stays legible on both bright white and dark backdrops)
+  // Luma-adaptive anti-aliased outer hairline (directional specular rim without a uniform border frame)
   float stroke = max(uStrokeThickness * uDpr, 0.001);
-  float line = smoothstep(-1.5 * stroke, -0.35 * stroke, d) * step(0.001, uStrokeThickness);
-  float adaptiveHairline = min((uRim * 0.65) / max(luma, 0.35), 0.85);
-  col = screenBlend(col, edgeLight * uLightColor * line * adaptiveHairline * (0.28 + 0.72 * dualRim));
+  float line = smoothstep(-1.15 * stroke, -0.15 * stroke, d) * step(0.001, uStrokeThickness);
+  float adaptiveHairline = min((uRim * 0.42) / max(luma, 0.45), 0.72);
+  col = screenBlend(col, edgeLight * uLightColor * line * adaptiveHairline * (0.06 + 0.94 * dualRim));
 
   // Luminance-preserving internal press/touch glow (illuminates glass from within instead of washing out colors)
   float glowLift = clamp(touch * 0.65 + shapeMat.a * 0.35, 0.0, 1.2);
