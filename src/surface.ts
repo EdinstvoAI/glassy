@@ -1,4 +1,4 @@
-import { type Backdrop, type GlassSource, resolveBackdrop } from "./backdrop.js";
+import { type Backdrop, type GlassSource, releaseBackdrop, resolveBackdrop } from "./backdrop.js";
 import { paintElementContent, resolveRadii } from "./capture.js";
 import { resolveTint, prefersDark } from "./color.js";
 import { BackdropAnalyzer, adaptiveMaterial, type BackdropAnalysis, type Rgb } from "./adaptation.js";
@@ -6,7 +6,7 @@ import { AdaptiveTransition, type AdaptiveAppearance } from "./adaptive-transiti
 import { cornerRadius, lightVector, softPeak, uvTransform, readGeometry, shapeCodes, type GeometryLayer } from "./geometry.js";
 import { GeometryAtlas } from "./distance-field.js";
 import { type Motion, type MotionTempo, Shape, type ShapeBox, Spring, motionKeys, resolveMotion, still } from "./interaction.js";
-import { type Material, type MaterialLayer, type SceneLight, kebab, numericKeys, readValue, resolveMaterial, sceneLayer, stackLayers } from "./material.js";
+import { type Material, type MaterialLayer, type SceneLight, kebab, materialPresets, numericKeys, readValue, resolveMaterial, sceneLayer, stackLayers } from "./material.js";
 import { Renderer, maxShapes } from "./renderer.js";
 
 export interface GlassOptions {
@@ -63,8 +63,9 @@ export function readMotion(element: HTMLElement) {
   const style = getComputedStyle(element);
   const motion: Partial<Motion> = {};
   for (const key of motionKeys) {
-    const value = element.getAttribute(key) ?? style.getPropertyValue(`--glass-${key}`);
-    if (value) motion[key] = parseFloat(value);
+    const attr = element.getAttribute(key);
+    const raw = attr !== null ? (attr === "" && key === "ripple" ? "1" : attr) : style.getPropertyValue(`--glass-${key}`).trim();
+    if (raw) motion[key] = parseFloat(raw);
   }
   return motion;
 }
@@ -103,7 +104,9 @@ function listen() {
   addEventListener("resize", nudgeAll, { passive: true });
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", restyleAll);
   for (const query of ["(prefers-reduced-motion: reduce)", "(prefers-contrast: more)", "(prefers-reduced-transparency: reduce)", "(forced-colors: active)"]) matchMedia(query).addEventListener("change", restyleAll);
-  new MutationObserver(restyleAll).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  const themeObserver = new MutationObserver(restyleAll);
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
+  if (document.body) themeObserver.observe(document.body, { attributes: true, attributeFilter: ["data-theme", "class"] });
   if (Renderer.shared) Renderer.shared.onContextChange = () => {
     for (const surface of surfaces) {
       surface.markUnready();
@@ -156,6 +159,12 @@ export class GlassSurface {
   private adaptationTarget: { base: Material; analysis: BackdropAnalysis; value: ReturnType<typeof adaptiveMaterial> } | null = null;
   private naturalForeground: Rgb | null = null;
   private effectiveKey = "";
+  private cssTokenSignature = "";
+  private readonly checkCssTokens = () => {
+    if (!this.connected) return;
+    const sig = this.readCssTokenSignature();
+    if (sig !== this.cssTokenSignature) this.restyle();
+  };
 
   constructor(private host: HTMLElement, private canvas: HTMLCanvasElement, private options: GlassOptions = {}, private group = false) {
     this.context = canvas.getContext("2d")!;
@@ -169,6 +178,9 @@ export class GlassSurface {
     this.failed = false;
     surfaces.add(this);
     this.visibility.observe(this.host);
+    for (const type of ["pointerenter", "pointerleave", "pointerdown", "pointerup", "focusin", "focusout"] as const) {
+      this.host.addEventListener(type, this.checkCssTokens);
+    }
     if (!this.group) this.track(this.host);
     if (this.options.appear && this.appear.target === 1) {
       this.appear.snap(0);
@@ -181,9 +193,24 @@ export class GlassSurface {
     this.adaptationTransition = null; this.adaptationTarget = null; this.naturalForeground = null;
     delete this.host.dataset.glassAdapting;
     delete this.host.dataset.glassReady;
+    delete this.host.dataset.glassTone;
     this.analyzer?.destroy(); this.analyzer = null;
     this.host.style.removeProperty("--glass-foreground");
+    this.host.style.removeProperty("--glass-ink");
     delete this.host.dataset.glassContrast;
+    releaseBackdrop(this.backdropReady);
+    if (this.stack) {
+      Renderer.shared?.releaseTexture(this.stack);
+      this.stack.width = this.stack.height = 0;
+      this.stack = null;
+    }
+    if (this.geometryAtlas) {
+      Renderer.shared?.releasePath(this.geometryAtlas.current);
+      this.geometryAtlas = null;
+    }
+    for (const type of ["pointerenter", "pointerleave", "pointerdown", "pointerup", "focusin", "focusout"] as const) {
+      this.host.removeEventListener(type, this.checkCssTokens);
+    }
     this.connected = false;
     this.finishAppearance();
     this.clearFrame();
@@ -222,7 +249,10 @@ export class GlassSurface {
   }
 
   set(options: GlassOptions) {
-    if ("source" in options && options.source !== this.options.source) this.retry();
+    if ("source" in options && options.source !== this.options.source) {
+      releaseBackdrop(this.backdropReady);
+      this.retry();
+    }
     this.options = { ...this.options, ...options };
     if (this.connected) this.restyle();
   }
@@ -281,13 +311,23 @@ export class GlassSurface {
     wake();
   }
 
+  private readCssTokenSignature(style = getComputedStyle(this.host)) {
+    let sig = `${style.getPropertyValue("--glass-material")}|${style.getPropertyValue("--glass-tint")}|${style.getPropertyValue("--glass-light-color")}|${style.getPropertyValue("--glass-text-color")}|${style.getPropertyValue("--glass-adaptation")}|${style.getPropertyValue("--glass-dispersion-mode")}`;
+    for (const key of numericKeys) sig += `|${style.getPropertyValue(`--glass-${kebab(key)}`)}`;
+    for (const key of motionKeys) sig += `|${style.getPropertyValue(`--glass-${key}`)}`;
+    return sig;
+  }
+
   restyle() {
     const style = getComputedStyle(this.host);
+    this.cssTokenSignature = this.readCssTokenSignature(style);
     const tokens: Record<string, unknown> = {};
     for (const key of numericKeys) {
       const value = style.getPropertyValue(`--glass-${kebab(key)}`);
       if (value) tokens[key] = readValue(key, value);
     }
+    const presetName = style.getPropertyValue("--glass-material").trim();
+    const cssPreset = presetName === "regular" || presetName === "clear" ? materialPresets[presetName] : undefined;
     const tint = style.getPropertyValue("--glass-tint").trim();
     if (tint) tokens.tint = tint;
     const lightColor = style.getPropertyValue("--glass-light-color").trim();
@@ -298,7 +338,7 @@ export class GlassSurface {
     if (foreground) tokens.foreground = foreground;
     if (adaptation) tokens.adaptation = adaptation;
     if (dispersionMode) tokens.dispersionMode = dispersionMode;
-    this.material = resolveMaterial(stackLayers(sceneMaterial, scene, tokens as MaterialLayer, this.options.material));
+    this.material = resolveMaterial(stackLayers(sceneMaterial, scene, cssPreset, tokens as MaterialLayer, this.options.material));
     this.moreContrast = matchMedia("(prefers-contrast: more)").matches;
     this.reduceTransparency = matchMedia("(prefers-reduced-transparency: reduce)").matches;
     const forcedColors = matchMedia("(forced-colors: active)").matches;
@@ -308,12 +348,21 @@ export class GlassSurface {
     if (this.material.adaptation === "off" || !this.material.adaptationStrength) {
       this.analyzer?.destroy(); this.analyzer = null;
       delete this.host.dataset.glassContrast;
+      delete this.host.dataset.glassTone;
       this.adaptationTarget = null;
-      if (!this.adaptationTransition && this.material.foreground === "auto") this.host.style.removeProperty("--glass-foreground");
+      if (!this.adaptationTransition && this.material.foreground === "auto") {
+        this.host.style.removeProperty("--glass-foreground");
+        this.host.style.removeProperty("--glass-ink");
+      }
     }
     if (!this.adaptationTransition) {
-      if (this.material.foreground !== "auto") this.host.style.setProperty("--glass-foreground", this.material.foreground);
-      else if (this.material.adaptation === "tint") this.host.style.removeProperty("--glass-foreground");
+      if (this.material.foreground !== "auto") {
+        this.host.style.setProperty("--glass-foreground", this.material.foreground);
+        this.host.style.setProperty("--glass-ink", this.material.foreground);
+      } else if (this.material.adaptation === "tint") {
+        this.host.style.removeProperty("--glass-foreground");
+        this.host.style.removeProperty("--glass-ink");
+      }
     }
     this.layer = parseInt(style.zIndex) || 0;
     this.reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -481,6 +530,8 @@ export class GlassSurface {
         const result = this.adaptationTarget.value;
         target = { tint: result.tint, transparency: result.material.transparency, frost: result.material.frost, foreground: material.adaptation === "tint" ? baseAppearance.foreground : result.foreground };
         this.host.dataset.glassContrast = result.contrast.toFixed(2);
+        const tone = analysis.dark ? "dark" : "light";
+        if (this.host.dataset.glassTone !== tone) this.host.dataset.glassTone = tone;
       }
     }
     if (adaptive) this.adaptationTransition ??= new AdaptiveTransition(baseAppearance);
@@ -488,11 +539,17 @@ export class GlassSurface {
       const value = this.adaptationTransition.step(target, dt, this.reduced ? 0 : material.adaptationDuration);
       tint = value.tint;
       material = { ...material, transparency: value.transparency, frost: value.frost };
-      this.host.style.setProperty("--glass-foreground", `rgb(${value.foreground.map(c => Math.round(c * 255)).join(" ")})`);
+      const fg = `rgb(${value.foreground.map(c => Math.round(c * 255)).join(" ")})`;
+      this.host.style.setProperty("--glass-foreground", fg);
+      this.host.style.setProperty("--glass-ink", fg);
       this.host.toggleAttribute("data-glass-adapting", this.adaptationTransition.moving);
       if (!adaptive && !this.adaptationTransition.moving) {
         this.adaptationTransition = null; this.naturalForeground = null;
-        if (material.foreground === "auto") this.host.style.removeProperty("--glass-foreground");
+        delete this.host.dataset.glassTone;
+        if (material.foreground === "auto") {
+          this.host.style.removeProperty("--glass-foreground");
+          this.host.style.removeProperty("--glass-ink");
+        }
       }
     }
     const canvasW = Math.round((right - left) * dpr);
@@ -539,6 +596,10 @@ export class GlassSurface {
     const paths = list.some(box => box.geometry.shape === "path") ? (this.geometryAtlas ??= new GeometryAtlas()).update(list) : undefined;
 
     const shape = this.active();
+    let rippleShape: Shape | null = null;
+    for (const candidate of this.shapes.values()) {
+      if (candidate.rippleTime >= 0 && (!rippleShape || candidate.rippleTime < rippleShape.rippleTime)) rippleShape = candidate;
+    }
     const follow = shape?.motion.follow ?? 0;
     const [baseX, baseY] = lightVector(this.material.lightAngle);
     const x = baseX + (shape?.pointerX.value ?? 0) * follow;
@@ -563,6 +624,7 @@ export class GlassSurface {
       lensing: appearanceRamp(this.appear.value, 1),
       visibility: appearanceRamp(this.appear.value, 0.24),
       touch: [((shape?.touchX ?? 0) - left) * dpr, ((shape?.touchY ?? 0) - top) * dpr, strength],
+      ripple: rippleShape ? [((rippleShape.rippleX) - left) * dpr, ((rippleShape.rippleY) - top) * dpr, rippleShape.rippleTime, rippleShape.rippleStrength] : undefined,
       dpr,
       uvOrigin: origin,
       uvPerPixel: perPixel,
@@ -618,9 +680,13 @@ export class GlassSurface {
     this.adaptationTransition = null; this.adaptationTarget = null; this.naturalForeground = null;
     delete this.host.dataset.glassAdapting;
     delete this.host.dataset.glassContrast;
+    delete this.host.dataset.glassTone;
     delete this.host.dataset.glassEffective;
     delete this.host.dataset.glassReady;
-    if (this.material.foreground === "auto") this.host.style.removeProperty("--glass-foreground");
+    if (this.material.foreground === "auto") {
+      this.host.style.removeProperty("--glass-foreground");
+      this.host.style.removeProperty("--glass-ink");
+    }
     this.diagnostic("glassFallback", reason);
     this.setEngine("css");
   }

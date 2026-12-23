@@ -1,6 +1,6 @@
 import type { GlassSource } from "./backdrop.js";
 import { motionKeys } from "./interaction.js";
-import { type MaterialLayer, kebab, numericKeys, readValue, stackLayers } from "./material.js";
+import { type MaterialLayer, kebab, materialPresets, numericKeys, readValue, stackLayers } from "./material.js";
 import { GlassSurface, placeCanvas, readMotion } from "./surface.js";
 import { readGeometry, resolveGeometry, type GeometryLayer } from "./geometry.js";
 
@@ -53,7 +53,7 @@ const css = `
   z-index: 1;
   border-radius: inherit;
   scale: var(--glass-scale, 1);
-  color: var(--glass-foreground, inherit);
+  color: var(--glass-foreground, var(--glass-ink, inherit));
 }
 :host([data-glass-hidden]) {
   visibility: hidden;
@@ -74,7 +74,7 @@ const css = `
 const materialAttributes = new Map(numericKeys.map((key) => [kebab(key), key]));
 
 export class EdinstvoGlass extends Base {
-  static observedAttributes = ["source", "live", "tint", "light-color", "adaptation", "foreground", "dispersion-mode", "shape", "curvature", "path", "view-box", "fill-rule", "appear", "layer", "tempo", ...motionKeys, ...materialAttributes.keys()];
+  static observedAttributes = ["source", "live", "material", "tint", "light-color", "adaptation", "foreground", "dispersion-mode", "shape", "curvature", "path", "view-box", "fill-rule", "appear", "layer", "tempo", ...motionKeys, ...materialAttributes.keys()];
 
   protected surface: GlassSurface;
   private group: EdinstvoGlassGroup | null = null;
@@ -215,7 +215,9 @@ export class EdinstvoGlass extends Base {
       const value = this.getAttribute(kebab(key));
       if (value) overrides[key] = value;
     }
-    return stackLayers(this.parentGroup?.composeMaterial(), this.material, overrides);
+    const presetName = this.getAttribute("material");
+    const preset = presetName === "regular" || presetName === "clear" ? materialPresets[presetName] : undefined;
+    return stackLayers(this.parentGroup?.composeMaterial(), preset, this.material, overrides);
   }
 }
 

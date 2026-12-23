@@ -32,6 +32,10 @@ export class GeometryAtlas {
   private inputs: PathBox[] = [];
   private field: PathField = { pixels: new Uint8Array(), width: 0, height: 0, columns: 1, rows: 1, version: 0 };
 
+  get current(): PathField {
+    return this.field;
+  }
+
   update(boxes: PathBox[]): PathField {
     if (boxes.length === this.inputs.length && boxes.every((box, i) => box.geometry === this.inputs[i].geometry && box.aspect === this.inputs[i].aspect)) return this.field;
     const key = boxes.map(box => box.geometry.shape === "path" ? JSON.stringify([box.geometry, box.aspect]) : "-").join("|");

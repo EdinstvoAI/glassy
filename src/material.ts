@@ -61,13 +61,13 @@ export const ranges: Record<NumericKey, readonly [number, number]> = {
   frost: [0, 1],
   splay: [0, 1],
   adaptationStrength: [0, 1],
-  adaptationDuration: [0, 1000],
+  adaptationDuration: [0, 2000],
   ior: [1, 2.4],
 };
 
 export const numericKeys = Object.keys(ranges) as NumericKey[];
 
-export const defaults: Material = { thickness: 18, strokeThickness: 1, bloom: 0.08, light: 0.3, glint: 0.35, rim: 0.25, lift: 0.03, shadow: 0.22, lightAngle: -45, transparency: 0.96, refraction: 0.65, depth: 12, dispersion: 0.2, frost: 0.18, splay: 0, tint: "auto", lightColor: "#fff", lightSoftness: 0, lightDiffusion: 0, reflection: 0, dynamicRefraction: 0, adaptation: "off", adaptationStrength: 1, adaptationDuration: 300, foreground: "auto", ior: 1.5, dispersionMode: "artistic" };
+export const defaults: Material = { thickness: 18, strokeThickness: 1, bloom: 0.08, light: 0.3, glint: 0.35, rim: 0.25, lift: 0.03, shadow: 0.22, lightAngle: -45, transparency: 0.96, refraction: 0.65, depth: 12, dispersion: 0.2, frost: 0.18, splay: 0, tint: "auto", lightColor: "#fff", lightSoftness: 0, lightDiffusion: 0, reflection: 0, dynamicRefraction: 0, adaptation: "off", adaptationStrength: 1, adaptationDuration: 500, foreground: "auto", ior: 1.5, dispersionMode: "artistic" };
 
 /** Opt-in materials. Spread the preset before applying local overrides. */
 export const materialPresets = Object.freeze({

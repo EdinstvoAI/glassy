@@ -20,6 +20,7 @@ export interface DrawJob {
   lensing: number;
   visibility: number;
   touch: readonly [number, number, number];
+  ripple?: readonly [number, number, number, number];
   dpr: number;
   uvOrigin: readonly [number, number];
   uvPerPixel: readonly [number, number];
@@ -31,7 +32,7 @@ export interface DrawJob {
   diagnostic?: 0 | 1 | 2;
 }
 
-const uniformNames = ["uBoxes", "uForms", "uRadii", "uTints", "uCount", "uCanvas", "uUvOrigin", "uUvPerPx", "uTexSize", "uLightDir", "uLightColor", "uLightSoftness", "uLightDiffusion", "uReflection", "uFlow", "uTint", "uTouch", "uViewY", "uPad", "uDpr", "uPeak", "uLensing", "uVisibility", "uLight", "uTransparency", "uThickness", "uRefraction", "uDepth", "uDispersion", "uFrost", "uSplay", "uBloom", "uGlint", "uRim", "uLift", "uShadow"] as const;
+const uniformNames = ["uBoxes", "uForms", "uRadii", "uTints", "uCount", "uCanvas", "uUvOrigin", "uUvPerPx", "uTexSize", "uLightDir", "uLightColor", "uLightSoftness", "uLightDiffusion", "uReflection", "uFlow", "uTint", "uTouch", "uRipple", "uViewY", "uPad", "uDpr", "uPeak", "uLensing", "uVisibility", "uLight", "uTransparency", "uThickness", "uRefraction", "uDepth", "uDispersion", "uFrost", "uSplay", "uBloom", "uGlint", "uRim", "uLift", "uShadow"] as const;
 const maxTextures = 32;
 const maxTextureBytes = 64 * 1024 * 1024;
 const maxTextureSide = 4096;
@@ -224,6 +225,26 @@ export class Renderer {
     this.frame++;
   }
 
+  releaseTexture(image: GlassImage) {
+    const entry = this.textures.get(image);
+    if (!entry) return;
+    if (!this.lost) {
+      this.gl.deleteTexture(entry.texture);
+      for (const blur of entry.blurs.values()) {
+        this.gl.deleteTexture(blur.texture);
+        this.gl.deleteTexture(blur.across);
+      }
+    }
+    this.textures.delete(image);
+  }
+
+  releasePath(field: PathField) {
+    const entry = this.pathTextures.get(field);
+    if (!entry) return;
+    if (!this.lost) this.gl.deleteTexture(entry.texture);
+    this.pathTextures.delete(field);
+  }
+
   private bindPaths(field?: PathField) {
     const { gl } = this;
     gl.activeTexture(gl.TEXTURE2);
@@ -333,6 +354,14 @@ export class Renderer {
     this.gl.uniform3f(loc, a, b, c);
   }
 
+  private set4f(loc: WebGLUniformLocation | null, a: number, b: number, c: number, d: number) {
+    if (!loc) return;
+    const key = `4f:${a},${b},${c},${d}`;
+    if (this.uniformCache.get(loc) === key) return;
+    this.uniformCache.set(loc, key);
+    this.gl.uniform4f(loc, a, b, c, d);
+  }
+
   /** Throws on a tainted source: a cross-origin image without CORS headers can't reach the GPU. */
   draw(job: DrawJob) {
     if (this.lost) throw new Error("WebGL context is unavailable.");
@@ -369,6 +398,8 @@ export class Renderer {
     this.set1f(u.uLensing, job.lensing);
     this.set1f(u.uVisibility, job.visibility);
     this.set3f(u.uTouch, job.touch[0], job.touch[1], job.touch[2]);
+    const rip = job.ripple;
+    this.set4f(u.uRipple, rip?.[0] ?? 0, rip?.[1] ?? 0, rip?.[2] ?? 0, rip?.[3] ?? 0);
     this.set2f(u.uUvOrigin, job.uvOrigin[0], job.uvOrigin[1]);
     this.set2f(u.uUvPerPx, job.uvPerPixel[0], job.uvPerPixel[1]);
     this.set2f(u.uTexSize, texture.width, texture.height);

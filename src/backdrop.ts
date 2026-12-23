@@ -1,4 +1,4 @@
-import { captured, capturedRegion, captureVersion, rectsOverlap } from "./capture.js";
+import { captured, capturedRegion, captureVersion, rectsOverlap, releaseCapture } from "./capture.js";
 import { parseColor, prefersDark } from "./color.js";
 import { type Box, type Fit, fitBox } from "./geometry.js";
 
@@ -18,19 +18,57 @@ export interface Backdrop {
 const viewport = (): Box => ({ x: 0, y: 0, w: innerWidth, h: innerHeight });
 const images = new Map<string, HTMLImageElement>();
 const solids = new Map<string, HTMLCanvasElement>();
+const imageVersions = new WeakMap<HTMLImageElement, number>();
+let nextImageVersion = 1;
+const mediaCleanups = new WeakMap<() => void, Map<EventTarget, () => void>>();
+
+function bumpImageVersion(image: HTMLImageElement) {
+  const next = nextImageVersion++;
+  imageVersions.set(image, next);
+  return next;
+}
+
+function watchMedia(image: GlassImage, onReady: () => void) {
+  if (!(image instanceof HTMLImageElement) && !(image instanceof HTMLVideoElement)) return;
+  let perTarget = mediaCleanups.get(onReady);
+  if (!perTarget) {
+    perTarget = new Map();
+    mediaCleanups.set(onReady, perTarget);
+  }
+  if (perTarget.has(image)) return;
+  if (image instanceof HTMLImageElement) {
+    const onLoad = () => {
+      bumpImageVersion(image);
+      onReady();
+    };
+    image.addEventListener("load", onLoad);
+    image.addEventListener("error", onReady);
+    perTarget.set(image, () => {
+      image.removeEventListener("load", onLoad);
+      image.removeEventListener("error", onReady);
+    });
+  } else {
+    const events = ["loadeddata", "play", "pause", "seeked", "ended"] as const;
+    for (const type of events) image.addEventListener(type, onReady);
+    perTarget.set(image, () => {
+      for (const type of events) image.removeEventListener(type, onReady);
+    });
+  }
+}
+
+export function releaseBackdrop(onReady: () => void) {
+  releaseCapture(onReady);
+  const perTarget = mediaCleanups.get(onReady);
+  if (!perTarget) return;
+  for (const cleanup of perTarget.values()) cleanup();
+  perTarget.clear();
+  mediaCleanups.delete(onReady);
+}
 
 function naturalSize(image: GlassImage): [number, number] {
   if (image instanceof HTMLImageElement) return image.complete ? [image.naturalWidth, image.naturalHeight] : [0, 0];
   if (image instanceof HTMLVideoElement) return image.readyState >= 2 ? [image.videoWidth, image.videoHeight] : [0, 0];
   return [image.width, image.height];
-}
-
-function whenReady(image: GlassImage, onReady: () => void) {
-  if (image instanceof HTMLImageElement) {
-    image.addEventListener("load", onReady, { once: true });
-    image.addEventListener("error", onReady, { once: true });
-  }
-  if (image instanceof HTMLVideoElement) image.addEventListener("loadeddata", onReady, { once: true });
 }
 
 function solid(color: string): Backdrop {
@@ -47,10 +85,10 @@ function solid(color: string): Backdrop {
 }
 
 function fromImage(image: GlassImage, onReady: () => void): Backdrop | null {
+  watchMedia(image, onReady);
   const [width, height] = naturalSize(image);
   if (!width || !height) {
     if (image instanceof HTMLImageElement && image.complete && (image.currentSrc || image.src)) throw new Error("Backdrop image failed to load.");
-    whenReady(image, onReady);
     return null;
   }
   let map = viewport();
@@ -61,7 +99,8 @@ function fromImage(image: GlassImage, onReady: () => void): Backdrop | null {
   }
   const live = image instanceof HTMLVideoElement ? !image.paused : image instanceof HTMLCanvasElement || image instanceof OffscreenCanvas;
   const kind = image instanceof HTMLVideoElement ? "video" : image instanceof HTMLImageElement || (typeof ImageBitmap !== "undefined" && image instanceof ImageBitmap) ? "image" : "canvas";
-  return { kind, image, width, height, map, live };
+  const version = image instanceof HTMLImageElement ? (imageVersions.get(image) ?? bumpImageVersion(image)) : undefined;
+  return { kind, image, width, height, map, live, version };
 }
 
 function loadImage(url: string) {

@@ -22,6 +22,7 @@ uniform int uDiagnostic;
 uniform int uCount;
 uniform vec2 uCanvas, uUvOrigin, uUvPerPx, uTexSize, uLightDir;
 uniform vec3 uTint, uTouch, uLightColor;
+uniform vec4 uRipple;
 uniform float uStrokeThickness, uShadow;
 uniform float uViewY, uPad, uDpr, uPeak, uLensing, uVisibility, uLight, uTransparency, uThickness, uRefraction, uDepth, uDispersion, uFrost, uSplay, uBloom, uGlint, uRim, uLift, uLightSoftness, uLightDiffusion, uReflection, uFlow;
 out vec4 outColor;
@@ -143,7 +144,7 @@ vec3 spectralSample(vec2 redAt, vec2 blueAt, float squeeze, float clarity) {
     vec2 mid = (redAt + blueAt) * 0.5;
     return vec3(pick(redAt, squeeze, clarity).r, pick(mid, squeeze, clarity).g, pick(blueAt, squeeze, clarity).b);
   }
-  float lod = max(squeeze, log2(max(spreadPx / 3.0, 1.0)));
+  float lod = uFrost <= 0.0 ? 0.0 : max(squeeze, log2(max(spreadPx / 3.0, 1.0)));
   vec3 energy = vec3(0.0);
   vec3 c0 = pick(mix(redAt, blueAt, 0.000), lod, clarity); energy += c0 * c0 * vec3(0.36, 0.00, 0.00);
   vec3 c1 = pick(mix(redAt, blueAt, 0.167), lod, clarity); energy += c1 * c1 * vec3(0.34, 0.08, 0.00);
@@ -202,11 +203,11 @@ void main() {
   float touch = exp(-dot(fromTouch, fromTouch) / (reach * reach)) * uTouch.z;
 
   // Fast path for flat interior pixels (f.y >= band): n = (0,0,1), skips 4x field() finite differences, 7-tap dispersion, Fresnel & reflections
-  if (s <= 0.0001 && uFlow <= 0.0 && uDiagnostic == 0) {
+  if (s <= 0.0001 && uFlow <= 0.0 && uRipple.w <= 0.001 && uDiagnostic == 0) {
     vec2 shift = radialMag - fromTouch * touch * 0.12;
     vec2 at = px + shift;
     // Never call dFdx/dFdy inside non-uniform control flow (causes 2x2 quad-boundary seams!)
-    float squeeze = log2(max(texels, 1.0));
+    float squeeze = uFrost <= 0.0 ? 0.0 : log2(max(texels, 1.0));
     vec3 col = pick(at, squeeze, 0.0);
     vec4 shapeMat = blendShapeMaterial(px);
     float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
@@ -268,11 +269,23 @@ void main() {
   }
 
   shift -= fromTouch * touch * 0.12;
+  float rippleCrest = 0.0;
+  if (uRipple.w > 0.001) {
+    vec2 fromRipple = px - uRipple.xy;
+    float rDist = length(fromRipple);
+    float waveR = uRipple.z * 260.0 * uDpr;
+    float ringW = (18.0 + uRipple.z * 22.0) * uDpr;
+    float rEnv = exp(-uRipple.z * 3.8) * smoothstep(0.0, 0.04, uRipple.z) * uRipple.w;
+    float diff = rDist - waveR;
+    float ring = exp(-(diff * diff) / max(ringW * ringW, 1.0)) * sin(diff / max(ringW * 0.45, 1.0) * 3.14159) * rEnv;
+    shift += (fromRipple / max(rDist, 1.0)) * ring * 14.0 * uDpr * uRefraction * uLensing;
+    rippleCrest = max(ring, 0.0);
+  }
   if (uDiagnostic == 1) { outColor = vec4((n * 0.5 + 0.5) * mask, mask); return; }
   if (uDiagnostic == 2) { outColor = vec4(vec3(shift / max(uThickness * uDpr, 1.0) * 0.5 + 0.5, 0.5) * mask, mask); return; }
 
   vec2 at = px + shift;
-  float squeeze = max(log2(max(texels, 1.0)), 0.35 * bevelCurve);
+  float squeeze = uFrost <= 0.0 ? 0.0 : max(log2(max(texels, 1.0)), 0.35 * bevelCurve);
   float grazing = 1.0 - n.z;
   // Gently preserve optical bend legibility on the curved bevel without a harsh sharp-to-blur seam
   float clarity = smoothstep(0.25, 0.92, max(grazing, s)) * 0.32 * smoothstep(0.0, 2.0 * uDpr * uDpr, dot(refractionShift, refractionShift));
@@ -375,6 +388,9 @@ void main() {
   if (glowLift > 0.001) {
     vec3 lifted = pow(max(col, vec3(0.002)), vec3(1.0 / (1.0 + glowLift * 0.85)));
     col = mix(col, lifted, 0.82) + glowLift * 0.07 * mix(halo, uLightColor, 0.65);
+  }
+  if (rippleCrest > 0.001) {
+    col = screenBlend(col, uLightColor * rippleCrest * 0.16 * (0.4 + 0.6 * uLight));
   }
 
   vec3 inside = clamp(col, 0.0, 1.0) * mask;

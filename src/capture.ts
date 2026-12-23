@@ -37,13 +37,52 @@ interface Shot {
   waiting: Set<() => void>;
   watcher?: MutationObserver;
   resizer?: ResizeObserver;
+  timer?: number;
   region?: Box;
   exclude?: Element;
   paintVersion: number;
 }
 
+interface ShotRef {
+  map: WeakMap<Element, Shot>;
+  key: Element;
+  shot: Shot;
+}
+
 const shots = new WeakMap<Element, Shot>();
 const regionShots = new WeakMap<Element, Shot>();
+const listenerRefs = new WeakMap<() => void, Set<ShotRef>>();
+
+function trackShot(onReady: () => void, map: WeakMap<Element, Shot>, key: Element, shot: Shot) {
+  shot.waiting.add(onReady);
+  let refs = listenerRefs.get(onReady);
+  if (!refs) {
+    refs = new Set();
+    listenerRefs.set(onReady, refs);
+  }
+  for (const ref of refs) {
+    if (ref.shot === shot) return;
+  }
+  refs.add({ map, key, shot });
+}
+
+export function releaseCapture(onReady: () => void) {
+  const refs = listenerRefs.get(onReady);
+  if (!refs) return;
+  for (const { map, key, shot } of refs) {
+    shot.waiting.delete(onReady);
+    if (shot.waiting.size === 0) {
+      shot.watcher?.disconnect();
+      shot.resizer?.disconnect();
+      if (shot.timer !== undefined) clearTimeout(shot.timer);
+      releaseCanvas(shot.canvas);
+      shot.canvas = null;
+      if (map.get(key) === shot) map.delete(key);
+    }
+  }
+  refs.clear();
+  listenerRefs.delete(onReady);
+}
 const canvasVersions = new WeakMap<HTMLCanvasElement, number>();
 let nextCanvasVersion = 1;
 const cleanImages = new WeakMap<HTMLImageElement, boolean>();
@@ -1002,10 +1041,12 @@ export function captured(element: Element, content: boolean, onReady: () => void
     const created: Shot = { canvas: null, failed: false, waiting: new Set(), paintVersion: 0 };
     shot = created;
     shots.set(element, created);
-    let timer = 0;
     const later = () => {
-      clearTimeout(timer);
-      timer = window.setTimeout(() => refreshElement(element, created, content), 80);
+      if (created.timer !== undefined) clearTimeout(created.timer);
+      created.timer = window.setTimeout(() => {
+        created.timer = undefined;
+        refreshElement(element, created, content);
+      }, 80);
     };
     created.watcher = new MutationObserver((changes) => {
       if (!changes.every((change) => isGlassNode(change.target))) later();
@@ -1015,7 +1056,7 @@ export function captured(element: Element, content: boolean, onReady: () => void
     created.resizer.observe(element);
     refreshElement(element, created, content);
   }
-  shot.waiting.add(onReady);
+  trackShot(onReady, shots, element, shot);
   if (shot.failed) {
     if (!retry) throw new Error("This browser can't capture this element.");
     shot.canvas = null;
@@ -1066,10 +1107,10 @@ export function capturedRegion(
   if (!shot) {
     shot = { canvas: null, failed: false, waiting: new Set(), region: padded, exclude: host, paintVersion: 0 };
     regionShots.set(host, shot);
-    let timer = 0;
     const later = () => {
-      clearTimeout(timer);
-      timer = window.setTimeout(() => {
+      if (shot!.timer !== undefined) clearTimeout(shot!.timer);
+      shot!.timer = window.setTimeout(() => {
+        shot!.timer = undefined;
         repaint();
         for (const notify of shot!.waiting) notify();
       }, 80);
@@ -1084,7 +1125,7 @@ export function capturedRegion(
     repaint();
   }
 
-  shot.waiting.add(onReady);
+  trackShot(onReady, regionShots, host, shot);
   if (shot.failed) throw new Error("This browser can't capture this region.");
   if (!shot.canvas || !shot.region) return null;
   return { canvas: shot.canvas, map: shot.region };
