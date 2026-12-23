@@ -19,6 +19,7 @@ export interface Motion {
   morph: number;
   merge: number;
   pull: number;
+  ripple: number;
 }
 
 export const motionRanges: Record<keyof Motion, readonly [number, number]> = {
@@ -29,11 +30,12 @@ export const motionRanges: Record<keyof Motion, readonly [number, number]> = {
   morph: [0, 1],
   merge: [0, 64],
   pull: [0, 1],
+  ripple: [0, 1],
 };
 
 export const motionKeys = Object.keys(motionRanges) as (keyof Motion)[];
-export const motionDefaults: Motion = { follow: 0.5, press: 0.5, jelly: 0.6, glow: 0.5, morph: 0.6, merge: 0, pull: 0.35 };
-export const still: Motion = { follow: 0, press: 0, jelly: 0, glow: 0, morph: 0, merge: 0, pull: 0 };
+export const motionDefaults: Motion = { follow: 0.5, press: 0.5, jelly: 0.6, glow: 0.5, morph: 0.6, merge: 0, pull: 0.35, ripple: 0 };
+export const still: Motion = { follow: 0, press: 0, jelly: 0, glow: 0, morph: 0, merge: 0, pull: 0, ripple: 0 };
 
 export function resolveMotion(...layers: (Partial<Motion> | undefined)[]): Motion {
   const result = { ...motionDefaults };
@@ -155,6 +157,11 @@ export class Shape {
   dragY = new Spring(0, 260, 18);
   touchX = 0;
   touchY = 0;
+  rippleX = 0;
+  rippleY = 0;
+  rippleTime = -1;
+  rippleStrength = 0;
+  private activePointerId: number | null = null;
   private downX = 0;
   private downY = 0;
   private downRectX = 0;
@@ -173,7 +180,7 @@ export class Shape {
   constructor(readonly element: HTMLElement, private wake: () => void) {}
 
   get moving() {
-    return this.springs.some((spring) => !spring.settled);
+    return this.rippleTime >= 0 || this.springs.some((spring) => !spring.settled);
   }
 
   get pressed() {
@@ -183,6 +190,7 @@ export class Shape {
   attach() {
     const { element } = this;
     const aim = (event: PointerEvent) => {
+      if (this.pressed && this.activePointerId !== null && event.pointerId !== this.activePointerId) return;
       const rect = element.getBoundingClientRect();
       this.pointerX.target = clamp(((event.clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1, 1);
       this.pointerY.target = clamp(((event.clientY - rect.top) / Math.max(rect.height, 1)) * 2 - 1, 1);
@@ -215,8 +223,21 @@ export class Shape {
       this.hoverX.target = this.hoverY.target = 0;
       this.wake();
     };
+    const release = () => {
+      if (!this.pressed && this.activePointerId === null) return;
+      this.activePointerId = null;
+      removeEventListener("pointermove", aim);
+      this.held.target = this.glow.target = 0;
+      this.pointerX.target = this.pointerY.target = 0;
+      this.hoverX.target = this.hoverY.target = 0;
+      this.dragX.target = this.dragY.target = 0;
+      this.wake();
+    };
     const down = (event: PointerEvent) => {
+      if (!event.isPrimary) return;
+      if (event.pointerType === "mouse" && event.button !== 0) return;
       const rect = element.getBoundingClientRect();
+      this.activePointerId = event.pointerId;
       this.downX = event.clientX;
       this.downY = event.clientY;
       this.downRectX = rect.left;
@@ -225,31 +246,37 @@ export class Shape {
       this.glow.target = 1;
       this.hoverX.target = 1;
       this.hoverY.target = 1;
+      if (this.motion.ripple > 0) {
+        this.rippleX = event.clientX;
+        this.rippleY = event.clientY;
+        this.rippleTime = 0;
+        this.rippleStrength = this.motion.ripple;
+      }
       aim(event);
       addEventListener("pointermove", aim);
     };
-    const up = () => {
-      if (!this.pressed) return;
-      removeEventListener("pointermove", aim);
-      this.held.target = this.glow.target = 0;
-      this.pointerX.target = this.pointerY.target = 0;
-      this.hoverX.target = this.hoverY.target = 0;
-      this.dragX.target = this.dragY.target = 0;
-      this.wake();
+    const up = (event: PointerEvent) => {
+      if (this.activePointerId !== null && event.pointerId !== this.activePointerId) return;
+      release();
     };
     element.addEventListener("pointerenter", enter);
     element.addEventListener("pointermove", aim);
     element.addEventListener("pointerleave", leave);
     element.addEventListener("pointerdown", down);
+    element.addEventListener("contextmenu", release);
     addEventListener("pointerup", up);
     addEventListener("pointercancel", up);
+    addEventListener("blur", release);
     this.cleanup = () => {
+      this.activePointerId = null;
       element.removeEventListener("pointerenter", enter);
       element.removeEventListener("pointermove", aim);
       element.removeEventListener("pointerleave", leave);
       element.removeEventListener("pointerdown", down);
+      element.removeEventListener("contextmenu", release);
       removeEventListener("pointerup", up);
       removeEventListener("pointercancel", up);
+      removeEventListener("blur", release);
       removeEventListener("pointermove", aim);
     };
   }
@@ -299,6 +326,13 @@ export class Shape {
     const speedY = clamp(this.y.velocity / 2400, 0.22);
     this.jellySpring.target = (Math.abs(speedX) - Math.abs(speedY)) * this.motion.jelly * 1.15;
     for (const spring of this.springs) spring.step(dt, tempoScale);
+    if (this.rippleTime >= 0) {
+      this.rippleTime += dt * tempoScale;
+      if (this.rippleTime > 0.75) {
+        this.rippleTime = -1;
+        this.rippleStrength = 0;
+      }
+    }
   }
 
   box(scale: number): ShapeBox {

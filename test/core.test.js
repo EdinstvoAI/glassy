@@ -223,3 +223,20 @@ test("DOM painter parses CSS gradients, stops, radii and region overlap", () => 
   assert.equal(rectsOverlap({ x: 0, y: 0, w: 50, h: 50 }, { x: 40, y: 40, w: 50, h: 50 }), true);
   assert.equal(rectsOverlap({ x: 0, y: 0, w: 50, h: 50 }, { x: 60, y: 0, w: 50, h: 50 }), false);
 });
+
+test("frost=0 stays sharp in full adaptation, smooth adaptation avoids abrupt jumps, and ripple defaults off", () => {
+  const clearFull = resolveMaterial({ adaptation: "full", frost: 0 });
+  const stats = { mean: [0.5, 0.5, 0.5], samples: [[0, 0, 0], [1, 1, 1]], complexity: 1, dark: false, average: 0.35 };
+  const clearResult = adaptiveMaterial(clearFull, stats, [1, 1, 1], null);
+  assert.equal(clearResult.material.frost, 0);
+  // Mid-luminance average (0.35) produces a smooth intermediate tint rather than binary 0.045/0.985 jump
+  assert.ok(clearResult.tint[0] > 0.2 && clearResult.tint[0] < 0.8);
+  // Single dark outlier in 144 bright samples does not collapse transparency
+  const mostlyWhite = Array.from({ length: 144 }, (_, i) => (i === 0 ? [0, 0, 0] : [1, 1, 1]));
+  const resilient = adaptiveMaterial(resolveMaterial({ adaptation: "contrast" }), { mean: [0.99, 0.99, 0.99], samples: mostlyWhite, complexity: 0.1, dark: false, average: 0.99 }, [1, 1, 1], null);
+  assert.equal(resilient.material.transparency, defaults.transparency);
+  assert.equal(defaults.adaptationDuration, 500);
+  assert.equal(ranges.adaptationDuration[1], 2000);
+  assert.equal(motionDefaults.ripple, 0);
+  assert.equal(resolveMotion({ ripple: 2 }).ripple, 1);
+});

@@ -12,7 +12,7 @@ export async function checkMotion(check, wait) {
   const frames = [];
   const draw = renderer.draw;
   renderer.draw = function (job) {
-    if (job.target.canvas === lensCanvas) frames.push({ lensing: job.lensing, visibility: job.visibility, halfWidth: job.boxes[2] });
+    if (job.target.canvas === lensCanvas) frames.push({ lensing: job.lensing, visibility: job.visibility, halfWidth: job.boxes[2], ripple: job.ripple?.[3] ?? 0, touch: job.touch[2] });
     return draw.call(this, job);
   };
   const settle = async promise => Promise.race([promise.then(() => true), wait(2500).then(() => false)]);
@@ -46,6 +46,24 @@ export async function checkMotion(check, wait) {
     const atRest = frames.length;
     await wait(220);
     check("settled appearance stops drawing", atRest === frames.length);
+
+    // #28 right-click does not stick pressed, and #34 ripple activates on primary click and settles
+    lens.setAttribute("ripple", "");
+    await wait(60);
+    frames.length = 0;
+    lens.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, isPrimary: true, pointerType: "mouse", button: 2, pointerId: 9, clientX: 60, clientY: 30 }));
+    await wait(120);
+    check("right-click does not trigger press glow or ripple", frames.every(f => f.touch === 0 && f.ripple === 0));
+    frames.length = 0;
+    lens.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, isPrimary: true, pointerType: "mouse", button: 0, pointerId: 10, clientX: 60, clientY: 30 }));
+    lens.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, isPrimary: true, pointerType: "mouse", button: 0, pointerId: 10, clientX: 60, clientY: 30 }));
+    await wait(180);
+    if (!reduced) check("primary click triggers optical ripple", frames.some(f => f.ripple > 0.5));
+    await wait(700);
+    const afterRipple = frames.length;
+    await wait(150);
+    check("ripple settles back to idle", afterRipple === frames.length);
+
     const pending = lens.hide();
     lens.remove();
     check("disconnect resolves pending appearance", await settle(pending));

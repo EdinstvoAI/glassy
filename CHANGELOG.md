@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.2.1
+
+- Fix `frost="0"` sharpness: stop forcing `mip-LOD` / bevel `squeeze` in the fragment shader when `uFrost <= 0`, and prevent `adaptation="full"` from adding frost on top of an explicit `frost="0"`.
+- Soften the outer luma-adaptive hairline so unlit sides fade cleanly instead of drawing a uniform border frame around the contour.
+- Fix resource leaks on `disconnect()` and `source` changes: release `MutationObserver`, `ResizeObserver`, pending timers, capture canvases, `stack` offscreen buffer, and `pathTextures` GPU textures.
+- Fix stuck press/glow on right-click (`contextmenu`), secondary pointers, and window `blur`.
+- React to `<video>` `play`/`pause`/`seeked`/`ended` events and dynamic `<img>.src` reloads automatically.
+- Support the HTML `material="regular" | "clear"` attribute (and `--glass-material` CSS custom property).
+- Make adaptive transitions smoother (`τ = duration / 3`, default `adaptationDuration` `500ms`, range up to `2000ms`, smooth luminance interpolation for `automatic` tint, 8th-percentile `worstContrast`, and `80ms` analysis cadence).
+- Expose `data-glass-tone="light" | "dark"` and `--glass-ink` synced with `--glass-foreground` for automatic content contrast.
+- Add optical click refraction wave (`ripple` attribute / `--glass-ripple` motion option, respecting `prefers-reduced-motion`).
+- Make `--glass-*` CSS custom properties reactive on `:hover`, `:active`, `:focus`, and root `class`/`data-theme` changes.
+
 ## 1.2.0
 
 - Replace `SVG <foreignObject>` DOM capture with a zero-dependency Canvas2D DOM painter supporting region culling, gradients, per-corner radii, borders, `clip-path`, text layout via `Range.getClientRects()`, `<img>`/`<canvas>`/`<video>`/inline `<svg>`, LRU canvas pooling, and `texSubImage2D` texture updates.

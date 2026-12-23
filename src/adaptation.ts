@@ -2,7 +2,7 @@ import type { Backdrop } from "./backdrop.js";
 import type { Material } from "./material.js";
 
 export type Rgb = readonly [number, number, number];
-export interface BackdropAnalysis { mean: Rgb; samples: Rgb[]; complexity: number; dark: boolean }
+export interface BackdropAnalysis { mean: Rgb; samples: Rgb[]; complexity: number; dark: boolean; average?: number }
 
 export function luminance(rgb: Rgb) {
   const linear = rgb.map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -18,14 +18,24 @@ const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] 
 
 export function adaptiveMaterial(base: Material, analysis: BackdropAnalysis, tint: Rgb, foreground: Rgb | null, moreContrast = false, reduceTransparency = false) {
   const strength = base.adaptationStrength;
-  const automatic: Rgb = analysis.dark ? [0.045, 0.045, 0.055] : [0.985, 0.985, 0.98];
+  const darkTint: Rgb = [0.045, 0.045, 0.055];
+  const lightTint: Rgb = [0.985, 0.985, 0.98];
+  const avgLuma = analysis.average ?? luminance(analysis.mean);
+  const rawPhase = Math.max(0, Math.min(1, (avgLuma - 0.2) / 0.3));
+  const lightPhase = rawPhase * rawPhase * (3 - 2 * rawPhase);
+  const automatic: Rgb = mix(darkTint, lightTint, analysis.average === undefined ? (analysis.dark ? 0 : 1) : lightPhase);
   const targetTint = base.tint === "auto" ? mix(automatic, analysis.mean, 0.025) : tint;
   const effectiveTint = mix(tint, targetTint, strength);
   const behind = mix(effectiveTint, analysis.mean, base.transparency);
   const textBasis = base.adaptation === "tint" ? behind : effectiveTint;
   const text: Rgb = foreground ?? (contrast([0, 0, 0], textBasis) >= contrast([1, 1, 1], textBasis) ? [0, 0, 0] : [1, 1, 1]);
   const material = { ...base };
-  const worstContrast = (transparency: number) => Math.min(...analysis.samples.map(sample => contrast(text, mix(effectiveTint, sample, transparency))));
+  const worstContrast = (transparency: number) => {
+    const scores = analysis.samples.map(sample => contrast(text, mix(effectiveTint, sample, transparency)));
+    if (scores.length < 16) return Math.min(...scores);
+    scores.sort((a, b) => a - b);
+    return scores[Math.floor(scores.length * 0.08)];
+  };
   if (base.adaptation === "contrast" || base.adaptation === "full") {
     const target = moreContrast ? 7 : 4.5;
     let low = 0, high = base.transparency;
@@ -38,7 +48,7 @@ export function adaptiveMaterial(base: Material, analysis: BackdropAnalysis, tin
     if (reduceTransparency) low = Math.min(low, 0.2);
     if (base.adaptation === "full" && !moreContrast && !reduceTransparency) low = Math.max(low, base.transparency - 0.18);
     material.transparency = base.transparency * (1 - strength) + low * strength;
-    if (base.adaptation === "full") material.frost = Math.min(1, base.frost + analysis.complexity * 0.18 * strength);
+    if (base.adaptation === "full" && base.frost > 0) material.frost = Math.min(1, base.frost + analysis.complexity * 0.18 * strength);
   }
   return { material, tint: effectiveTint, foreground: text, contrast: worstContrast(material.transparency) };
 }
@@ -62,8 +72,8 @@ export class BackdropAnalyzer {
     const key = `${rect.left},${rect.top},${rect.width},${rect.height},${map.x},${map.y},${map.w},${map.h},${dark}`;
     if (source.image === this.image && key === this.key && !source.live) return this.analysis;
     const elapsed = performance.now() - this.stamp;
-    if (this.analysis && elapsed < 150) {
-      this.timer ??= setTimeout(() => { this.timer = null; this.invalidate(); }, 150 - elapsed);
+    if (this.analysis && elapsed < 80) {
+      this.timer ??= setTimeout(() => { this.timer = null; this.invalidate(); }, 80 - elapsed);
       return this.analysis;
     }
     const c = this.context;
@@ -81,7 +91,7 @@ export class BackdropAnalyzer {
       const l = luminance(rgb); sum += l; squares += l * l;
     }
     const average = sum / 144;
-    this.analysis = { mean: mean as unknown as Rgb, samples, complexity: Math.min(1, Math.sqrt(Math.max(0, squares / 144 - average * average)) * 2), dark: average < (this.analysis?.dark ? 0.42 : 0.28) };
+    this.analysis = { mean: mean as unknown as Rgb, samples, complexity: Math.min(1, Math.sqrt(Math.max(0, squares / 144 - average * average)) * 2), dark: average < (this.analysis?.dark ? 0.42 : 0.28), average };
     this.image = source.image; this.key = key; this.stamp = performance.now();
     return this.analysis;
   }
