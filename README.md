@@ -21,7 +21,7 @@ Run these commands from the example directory, then open [localhost:8000](http:/
 
 ```bash
 npm init -y
-npm install --save-exact @edinstvo/glass@1.2.0
+npm install --save-exact @edinstvo/glass@1.2.2
 python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
@@ -31,7 +31,7 @@ Start in a second clean directory with the same `index.html`. Remove the `<scrip
 
 ```bash
 npm init -y
-npm install --save-exact @edinstvo/glass@1.2.0
+npm install --save-exact @edinstvo/glass@1.2.2
 npm install --save-dev --save-exact vite@6.4.5
 npx vite --host 127.0.0.1
 ```
@@ -50,16 +50,41 @@ See [docs/recipes.md](docs/recipes.md) for copy-paste UI patterns (travelling le
 
 ## Regular and Clear
 
-The candidate includes two opt-in material layers. Regular softens busy
-backgrounds and adapts the foreground. Clear preserves detail and is intended
+Glassy includes two opt-in material presets. `regular` softens busy
+backgrounds and adapts the foreground. `clear` preserves detail (`frost="0"`) and is intended
 for media. Add a local scrim to labels where the photograph needs more
 contrast.
+
+```html
+<edinstvo-glass material="regular">Adaptive glass</edinstvo-glass>
+<edinstvo-glass material="clear">Crystal clear over media</edinstvo-glass>
+```
+
+```css
+edinstvo-glass { --glass-material: regular; }
+```
 
 ```js
 import { materialPresets } from "@edinstvo/glass";
 
 glass.material = { ...materialPresets.regular, lightAngle: 35 };
 // Use materialPresets.clear for media.
+```
+
+## Reactive CSS custom properties & click ripple
+
+All `--glass-*` tokens (`--glass-frost`, `--glass-tint`, `--glass-depth`, `--glass-material`, `--glass-ripple`, etc.) update automatically on `:hover`, `:active`, `:focus-visible`, `@media (prefers-color-scheme: dark)`, and `class` / `data-theme` changes on `<html>` or `<body>`:
+
+```css
+edinstvo-glass { --glass-frost: 0.14; --glass-depth: 12; }
+edinstvo-glass:hover { --glass-frost: 0.04; --glass-depth: 18; }
+.dark edinstvo-glass { --glass-tint: #0a0a0c; }
+```
+
+Add `ripple` (or `ripple="0.7"` / `--glass-ripple`) for an optical refraction wave on primary click (respects `prefers-reduced-motion`):
+
+```html
+<edinstvo-glass ripple>Click me</edinstvo-glass>
 ```
 
 Compare them with previous releases using the [local optics bench](test/evidence/README.md).
@@ -73,8 +98,8 @@ Glassy is open source and we appreciate issue reports and pull requests.
 Initialize the repo:
 
 ```bash
-git clone https://github.com/EdinstvoAI/edinstvo-glass.git
-cd edinstvo-glass
+git clone https://github.com/EdinstvoAI/glassy.git
+cd glassy
 npm ci
 ```
 
@@ -143,13 +168,13 @@ setSceneMaterial({ adaptation: "full", adaptationStrength: 1 });
 | `contrast` | Automatic tint, foreground and transparency adapt to sampled contrast |
 | `full` | Contrast adaptation also raises frost on visually complex backgrounds |
 
-`adaptationStrength` (`0`–`1`) blends the adjustment with your material. Explicit `tint` and `foreground` colors are retained. Set `foreground="auto"` for automatic black/white text. Modes `contrast` and `full` publish the chosen text color as `--glass-foreground`; web components apply it to their content. With `attachGlass`, apply `color: var(--glass-foreground, inherit)` to the text you want to adapt. Input tokens are `--glass-adaptation`, `--glass-adaptation-strength` and `--glass-text-color`.
+`adaptationStrength` (`0`–`1`) blends the adjustment with your material. Explicit `tint` and `foreground` colors are retained. Set `foreground="auto"` for automatic black/white text. Modes `contrast` and `full` publish the chosen text color as `--glass-foreground` and `--glass-ink`, and set `data-glass-tone="light" | "dark"` on the host; web components apply it automatically to their content. With `attachGlass`, apply `color: var(--glass-foreground, var(--glass-ink, inherit))` to the text you want to adapt. Input tokens are `--glass-adaptation`, `--glass-adaptation-strength` and `--glass-text-color`.
 
-Changes interpolate over time using `adaptationDuration` (`0`–`1000` ms, default `300`); this also applies when returning to a manual material. Set `adaptation-duration="0"` for immediate changes. Reduced-motion preferences skip interpolation. A settling transition schedules frames; once settled, it stops. The source is still sampled at most once per 150 ms, and the contrast target is cached between samples.
+Changes interpolate smoothly over time using `adaptationDuration` (`0`–`2000` ms, default `500`); this also applies when returning to a manual material. Set `adaptation-duration="0"` for immediate changes. Reduced-motion preferences skip interpolation. A settling transition schedules frames; once settled, it stops. The source is sampled at most once per 80 ms, and the contrast target is cached between samples.
 
-`full` favors a stable glass appearance: under ordinary accessibility settings it changes configured transparency by at most 0.18 and raises frost by at most 0.18. Choose `contrast` when the sampled contrast target should take priority over transparency. Increased system contrast or reduced transparency can override those visual bounds in `full` as well. `data-glass-adapting` marks a transition; the sampled contrast estimate describes its target rather than every intermediate frame.
+`full` favors a stable glass appearance: under ordinary accessibility settings it changes configured transparency by at most 0.18 and raises frost by at most 0.18 (when `frost="0"` is explicitly set, `full` keeps it crystal sharp at `0`). Choose `contrast` when the sampled contrast target should take priority over transparency. Increased system contrast or reduced transparency can override those visual bounds in `full` as well. `data-glass-adapting` marks a transition; the sampled contrast estimate describes its target rather than every intermediate frame.
 
-The engine samples a 12×12 crop of the supplied backdrop at most once per 150 ms per active surface. Samples include local color, luminance and variation. Samples are cached and analysis is not run for `off` or strength `0`. `setSceneMaterial(null)` clears scene material defaults; `setSceneLight` continues to override the lighting properties independently. Local `inherit` and `default` work per property.
+The engine samples a 12×12 crop of the supplied backdrop at most once per 80 ms per active surface. Samples include local color, luminance and variation. Samples are cached and analysis is not run for `off` or strength `0`. `setSceneMaterial(null)` clears scene material defaults; `setSceneLight` continues to override the lighting properties independently. Local `inherit` and `default` work per property.
 
 Contrast modes target 4.5:1 for sampled colors, or 7:1 with `prefers-contrast: more`, using the [W3C relative luminance and contrast definition](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html). This is an estimate before optical distortion, lighting and final text rendering, not a WCAG compliance guarantee. Manual colors or reduced adaptation strength may prevent the target from being reached. `data-glass-contrast` reports the sampled estimate. Audit the rendered interface separately.
 
