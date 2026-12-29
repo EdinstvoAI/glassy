@@ -18,6 +18,7 @@ uniform vec4 uTints[MAX_SHAPES];
 uniform vec2 uPathGrid;
 uniform float uIor;
 uniform bool uPhysicalDispersion;
+uniform bool uLowQuality;
 uniform int uDiagnostic;
 uniform int uCount;
 uniform vec2 uCanvas, uUvOrigin, uUvPerPx, uTexSize, uLightDir;
@@ -140,7 +141,7 @@ vec3 pick(vec2 px, float lod, float clarity) {
 // 7-tap spectral dispersion in approximate linear energy space (sqrt(sum(c^2 * w))) for luminous prism edges without dark sRGB halos
 vec3 spectralSample(vec2 redAt, vec2 blueAt, float squeeze, float clarity) {
   float spreadPx = length(blueAt - redAt);
-  if (spreadPx < 0.2) {
+  if (uLowQuality || spreadPx < 0.2) {
     vec2 mid = (redAt + blueAt) * 0.5;
     return vec3(pick(redAt, squeeze, clarity).r, pick(mid, squeeze, clarity).g, pick(blueAt, squeeze, clarity).b);
   }

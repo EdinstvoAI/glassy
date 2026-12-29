@@ -1,6 +1,6 @@
 {
   "name": "@edinstvo/glass",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "Glassy — liquid glass for the web: one WebGL material that looks the same on macOS and Windows.",
   "license": "MIT",
   "type": "module",
@@ -28,7 +28,19 @@
       "types": "./dist/define.d.ts",
       "default": "./dist/define.js"
     },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "default": "./dist/react.js"
+    },
     "./glass.css": "./css/glass.css"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
   },
   "files": [
     "dist",

@@ -8,6 +8,7 @@ import { resolveGeometry } from "../dist/geometry.js";
 import { distanceTransform } from "../dist/distance-field.js";
 import { AdaptiveTransition } from "../dist/adaptive-transition.js";
 import { parseConicGradient, parseLinearGradient, parseRadialGradient, rectsOverlap, resolveRadii, splitTopLevel } from "../dist/capture.js";
+import { QualityMonitor, getGlassQuality, resolveQuality, setGlassQuality } from "../dist/quality.js";
 
 test("later layers win and values stay in range", () => {
   const material = resolveMaterial(defaults, { frost: 4, refraction: -1, depth: Number.NaN });
@@ -239,4 +240,28 @@ test("frost=0 stays sharp in full adaptation, smooth adaptation avoids abrupt ju
   assert.equal(ranges.adaptationDuration[1], 2000);
   assert.equal(motionDefaults.ripple, 0);
   assert.equal(resolveMotion({ ripple: 2 }).ripple, 1);
+});
+
+test("QualityMonitor adapts down on sustained slow frames and recovers on fast frames", () => {
+  const monitor = new QualityMonitor();
+  assert.equal(monitor.tier, "high");
+  // Ignores outlier spikes (> 250ms)
+  assert.equal(monitor.sample(500), false);
+  assert.equal(monitor.tier, "high");
+  // 19 slow work frames (> 12ms) stay high, 20th steps down to low
+  for (let i = 0; i < 19; i++) assert.equal(monitor.sample(16), false);
+  assert.equal(monitor.sample(16), true);
+  assert.equal(monitor.tier, "low");
+  // 60 fast work frames (< 5ms) recover back to high
+  for (let i = 0; i < 59; i++) assert.equal(monitor.sample(3), false);
+  assert.equal(monitor.sample(3), true);
+  assert.equal(monitor.tier, "high");
+  assert.equal(resolveQuality("low", "high"), "low");
+  assert.equal(resolveQuality("high", "low"), "high");
+  assert.equal(resolveQuality("auto", "low"), "low");
+  setGlassQuality("low");
+  assert.equal(getGlassQuality(), "low");
+  assert.equal(resolveQuality(undefined, "high"), "low");
+  setGlassQuality("auto");
+  assert.equal(getGlassQuality(), "auto");
 });

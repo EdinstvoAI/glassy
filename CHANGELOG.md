@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.3
+
+- Add official zero-dependency, SSR-safe React / Next.js adapter at `@edinstvo/glass/react` (`<Glass>` and `<GlassGroup>` with `forwardRef`, full TypeScript props, and automatic DOM property syncing for `source`, `material`, and `geometry`).
+- Add adaptive performance scaling (`quality="auto" | "low" | "high"`, `--glass-quality`, and `setGlassQuality()` / `getGlassQuality()`): tracks active frame times and smoothly steps down to `low` (DPR cap `1`, 3-tap dispersion, `512px` blur cap, `data-glass-quality="low"`) on sustained slow frames, recovering automatically when frame times stay fast.
+
 ## 1.2.2
 
 - Update `README.md`, `SKILL.md`, and `docs/recipes.md` for `1.2.1` features: `material="regular" | "clear"` (`--glass-material`), reactive `--glass-*` custom properties, `ripple`, `data-glass-tone` / `--glass-ink`, updated `adaptation-duration` defaults (`500ms`, range `0–2000ms`), and `EdinstvoAI/glassy` repository links.

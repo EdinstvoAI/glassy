@@ -1,6 +1,7 @@
 import type { GlassSource } from "./backdrop.js";
 import { motionKeys } from "./interaction.js";
 import { type MaterialLayer, kebab, materialPresets, numericKeys, readValue, stackLayers } from "./material.js";
+import { parseQuality } from "./quality.js";
 import { GlassSurface, placeCanvas, readMotion } from "./surface.js";
 import { readGeometry, resolveGeometry, type GeometryLayer } from "./geometry.js";
 
@@ -74,7 +75,7 @@ const css = `
 const materialAttributes = new Map(numericKeys.map((key) => [kebab(key), key]));
 
 export class EdinstvoGlass extends Base {
-  static observedAttributes = ["source", "live", "material", "tint", "light-color", "adaptation", "foreground", "dispersion-mode", "shape", "curvature", "path", "view-box", "fill-rule", "appear", "layer", "tempo", ...motionKeys, ...materialAttributes.keys()];
+  static observedAttributes = ["source", "live", "material", "quality", "tint", "light-color", "adaptation", "foreground", "dispersion-mode", "shape", "curvature", "path", "view-box", "fill-rule", "appear", "layer", "tempo", ...motionKeys, ...materialAttributes.keys()];
 
   protected surface: GlassSurface;
   private group: EdinstvoGlassGroup | null = null;
@@ -198,6 +199,7 @@ export class EdinstvoGlass extends Base {
       source: this.source,
       live: live === null ? undefined : live !== "false",
       appear: this.hasAttribute("appear"),
+      quality: parseQuality(this.getAttribute("quality")),
     });
   }
 

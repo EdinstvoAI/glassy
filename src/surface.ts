@@ -7,6 +7,7 @@ import { cornerRadius, lightVector, softPeak, uvTransform, readGeometry, shapeCo
 import { GeometryAtlas } from "./distance-field.js";
 import { type Motion, type MotionTempo, Shape, type ShapeBox, Spring, motionKeys, resolveMotion, still } from "./interaction.js";
 import { type Material, type MaterialLayer, type SceneLight, kebab, materialPresets, numericKeys, readValue, resolveMaterial, sceneLayer, stackLayers } from "./material.js";
+import { type GlassQuality, QualityMonitor, type ResolvedQuality, onGlassQualityChange, parseQuality, resolveQuality } from "./quality.js";
 import { Renderer, maxShapes } from "./renderer.js";
 
 export interface GlassOptions {
@@ -16,6 +17,7 @@ export interface GlassOptions {
   live?: boolean;
   appear?: boolean;
   geometry?: GeometryLayer;
+  quality?: GlassQuality;
 }
 
 const pad = 32;
@@ -44,6 +46,7 @@ export function setSceneLight(light: SceneLight | null) {
 let pending = 0;
 let lastTick = 0;
 let listening = false;
+const qualityMonitor = new QualityMonitor();
 
 function wake() {
   pending ||= requestAnimationFrame(tick);
@@ -51,11 +54,16 @@ function wake() {
 
 function tick(now: number) {
   pending = 0;
-  const dt = Math.min((now - lastTick) / 1000, 1 / 30);
+  const rawMs = lastTick > 0 ? now - lastTick : 0;
+  const dt = Math.min(rawMs / 1000, 1 / 30);
   lastTick = now;
+  const workStart = performance.now();
   Renderer.shared?.nextFrame();
   let again = false;
   for (const surface of surfaces) again = surface.update(dt) || again;
+  if (again && qualityMonitor.sample(performance.now() - workStart)) {
+    for (const surface of surfaces) surface.syncQuality();
+  }
   if (again) wake();
 }
 
@@ -107,6 +115,7 @@ function listen() {
   const themeObserver = new MutationObserver(restyleAll);
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
   if (document.body) themeObserver.observe(document.body, { attributes: true, attributeFilter: ["data-theme", "class"] });
+  onGlassQualityChange(restyleAll);
   if (Renderer.shared) Renderer.shared.onContextChange = () => {
     for (const surface of surfaces) {
       surface.markUnready();
@@ -159,6 +168,7 @@ export class GlassSurface {
   private adaptationTarget: { base: Material; analysis: BackdropAnalysis; value: ReturnType<typeof adaptiveMaterial> } | null = null;
   private naturalForeground: Rgb | null = null;
   private effectiveKey = "";
+  private qualityTier: ResolvedQuality = "high";
   private cssTokenSignature = "";
   private readonly checkCssTokens = () => {
     if (!this.connected) return;
@@ -194,6 +204,7 @@ export class GlassSurface {
     delete this.host.dataset.glassAdapting;
     delete this.host.dataset.glassReady;
     delete this.host.dataset.glassTone;
+    delete this.host.dataset.glassQuality;
     this.analyzer?.destroy(); this.analyzer = null;
     this.host.style.removeProperty("--glass-foreground");
     this.host.style.removeProperty("--glass-ink");
@@ -311,8 +322,15 @@ export class GlassSurface {
     wake();
   }
 
+  syncQuality() {
+    if (!this.connected || (!this.moving && !this.live)) return;
+    const cssQuality = parseQuality(getComputedStyle(this.host).getPropertyValue("--glass-quality").trim());
+    const next = resolveQuality(this.options.quality ?? cssQuality, qualityMonitor.tier);
+    if (next !== this.qualityTier) this.restyle();
+  }
+
   private readCssTokenSignature(style = getComputedStyle(this.host)) {
-    let sig = `${style.getPropertyValue("--glass-material")}|${style.getPropertyValue("--glass-tint")}|${style.getPropertyValue("--glass-light-color")}|${style.getPropertyValue("--glass-text-color")}|${style.getPropertyValue("--glass-adaptation")}|${style.getPropertyValue("--glass-dispersion-mode")}`;
+    let sig = `${style.getPropertyValue("--glass-material")}|${style.getPropertyValue("--glass-quality")}|${style.getPropertyValue("--glass-tint")}|${style.getPropertyValue("--glass-light-color")}|${style.getPropertyValue("--glass-text-color")}|${style.getPropertyValue("--glass-adaptation")}|${style.getPropertyValue("--glass-dispersion-mode")}`;
     for (const key of numericKeys) sig += `|${style.getPropertyValue(`--glass-${kebab(key)}`)}`;
     for (const key of motionKeys) sig += `|${style.getPropertyValue(`--glass-${key}`)}`;
     return sig;
@@ -328,6 +346,9 @@ export class GlassSurface {
     }
     const presetName = style.getPropertyValue("--glass-material").trim();
     const cssPreset = presetName === "regular" || presetName === "clear" ? materialPresets[presetName] : undefined;
+    const cssQuality = parseQuality(style.getPropertyValue("--glass-quality").trim());
+    this.qualityTier = resolveQuality(this.options.quality ?? cssQuality, qualityMonitor.tier);
+    if (this.host.dataset.glassQuality !== this.qualityTier) this.host.dataset.glassQuality = this.qualityTier;
     const tint = style.getPropertyValue("--glass-tint").trim();
     if (tint) tokens.tint = tint;
     const lightColor = style.getPropertyValue("--glass-light-color").trim();
@@ -439,7 +460,7 @@ export class GlassSurface {
       const signature = `${rect.left},${rect.top},${rect.width},${rect.height},${backdrop.map.x},${backdrop.map.y},${backdrop.map.w},${backdrop.map.h},${backdrop.version ?? ""}`;
       this.moved = false;
       if (!forced && !appearanceChanged && !moving && !this.live && signature === this.signature) return false;
-      this.paint(backdrop, rect, list, dt);
+      this.paint(backdrop, rect, list, dt, forced);
       this.signature = signature;
       delete this.host.dataset.glassFallback;
       this.setEngine("webgl");
@@ -498,8 +519,8 @@ export class GlassSurface {
     return { kind: backdrop.kind, image: this.stack, width, height, live: true, map: region };
   }
 
-  private paint(source: Backdrop, rect: DOMRect, list: ShapeBox[], dt: number) {
-    const dpr = Math.min(devicePixelRatio || 1, 2);
+  private paint(source: Backdrop, rect: DOMRect, list: ShapeBox[], dt: number, forced = false) {
+    const dpr = Math.min(devicePixelRatio || 1, this.qualityTier === "low" ? 1 : 2);
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (let i = 0; i < list.length; i++) {
       const b = list[i];
@@ -524,7 +545,7 @@ export class GlassSurface {
     let target = baseAppearance;
     if (adaptive) {
       this.analyzer ??= new BackdropAnalyzer(() => this.invalidate());
-      const analysis = this.analyzer.sample(backdrop, rect, prefersDark());
+      const analysis = this.analyzer.sample(backdrop, rect, prefersDark(), this.live || forced);
       if (analysis) {
         if (this.adaptationTarget?.base !== material || this.adaptationTarget.analysis !== analysis) this.adaptationTarget = { base: material, analysis, value: adaptiveMaterial(material, analysis, tint, material.foreground === "auto" ? null : resolveTint(material.foreground), this.moreContrast, this.reduceTransparency) };
         const result = this.adaptationTarget.value;
@@ -632,6 +653,7 @@ export class GlassSurface {
       tint,
       lightColor: this.lightColor,
       material,
+      lowQuality: this.qualityTier === "low",
     });
     const effKey = `${material.frost}|${material.depth}|${material.refraction}|${material.glint}|${material.reflection}|${material.adaptation}`;
     if (effKey !== this.effectiveKey) {
@@ -681,6 +703,7 @@ export class GlassSurface {
     delete this.host.dataset.glassAdapting;
     delete this.host.dataset.glassContrast;
     delete this.host.dataset.glassTone;
+    delete this.host.dataset.glassQuality;
     delete this.host.dataset.glassEffective;
     delete this.host.dataset.glassReady;
     if (this.material.foreground === "auto") {

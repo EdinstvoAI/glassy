@@ -67,10 +67,10 @@ export class BackdropAnalyzer {
     this.context = this.canvas.getContext("2d", { willReadFrequently: true })!;
   }
 
-  sample(source: Backdrop, rect: DOMRect, dark: boolean) {
+  sample(source: Backdrop, rect: DOMRect, dark: boolean, forceLive = source.live) {
     const { map } = source;
-    const key = `${rect.left},${rect.top},${rect.width},${rect.height},${map.x},${map.y},${map.w},${map.h},${dark}`;
-    if (source.image === this.image && key === this.key && !source.live) return this.analysis;
+    const key = `${rect.left},${rect.top},${rect.width},${rect.height},${map.x},${map.y},${map.w},${map.h},${dark},${source.version ?? ""}`;
+    if (source.image === this.image && key === this.key && !forceLive) return this.analysis;
     const elapsed = performance.now() - this.stamp;
     if (this.analysis && elapsed < 80) {
       this.timer ??= setTimeout(() => { this.timer = null; this.invalidate(); }, 80 - elapsed);
