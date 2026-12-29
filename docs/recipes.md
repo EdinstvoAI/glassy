@@ -95,3 +95,46 @@ Uses coordinated `show()` / `hide()` lens formation and asymmetric `border-radiu
   });
 </script>
 ```
+
+## 5. Adaptive Header with Auto-Contrast Tone
+
+Automatically switches text, icon, and badge styling as the bar scrolls over light and dark page sections using `adaptation="full"`, `data-glass-tone`, and `--glass-ink`:
+
+```html
+<style>
+  .nav { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; padding: 10px 20px; border-radius: 999px; }
+  .nav .badge { padding: 3px 10px; border-radius: 999px; font-size: 12px; transition: background .3s; }
+  .nav[data-glass-tone="dark"] .badge { background: rgb(255 255 255 / .16); }
+  .nav[data-glass-tone="light"] .badge { background: rgb(0 0 0 / .08); }
+</style>
+<edinstvo-glass class="nav" material="regular" adaptation="full" adaptation-duration="500">
+  <strong>Glassy</strong>
+  <span class="badge">v1.2</span>
+</edinstvo-glass>
+```
+
+## 6. Reactive CSS Hover Card with Click Ripple
+
+Uses reactive `--glass-*` CSS custom properties and `ripple` with zero JavaScript:
+
+```html
+<style>
+  .glass-card {
+    padding: 24px 28px;
+    border-radius: 28px;
+    cursor: pointer;
+    --glass-frost: 0.16;
+    --glass-depth: 12;
+  }
+  .glass-card:hover {
+    --glass-frost: 0.04;
+    --glass-depth: 18;
+  }
+  .dark .glass-card {
+    --glass-tint: #0a0a0c;
+  }
+</style>
+<edinstvo-glass class="glass-card" ripple="0.8">
+  Hover to sharpen · Click for optical ripple
+</edinstvo-glass>
+```

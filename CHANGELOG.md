@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.2
+
+- Update `README.md`, `SKILL.md`, and `docs/recipes.md` for `1.2.1` features: `material="regular" | "clear"` (`--glass-material`), reactive `--glass-*` custom properties, `ripple`, `data-glass-tone` / `--glass-ink`, updated `adaptation-duration` defaults (`500ms`, range `0–2000ms`), and `EdinstvoAI/glassy` repository links.
+- Add copy-paste recipes for Adaptive Header with Auto-Contrast Tone and Reactive CSS Hover Card with Click Ripple.
+
 ## 1.2.1
 
 - Fix `frost="0"` sharpness: stop forcing `mip-LOD` / bevel `squeeze` in the fragment shader when `uFrost <= 0`, and prevent `adaptation="full"` from adding frost on top of an explicit `frost="0"`.

@@ -17,7 +17,8 @@ description: Integrate and configure Glassy (@edinstvo/glass) WebGL2 liquid-glas
 
 | Attribute / Prop | Range / Values | Default | Notes |
 | --- | --- | --- | --- |
-| `frost` | `0`–`1` | `0.18` | Frosted Gaussian blur strength |
+| `material` | `regular` \| `clear` | — | Built-in material preset (also via `--glass-material`) |
+| `frost` | `0`–`1` | `0.18` | Frosted Gaussian blur strength (`0` = crystal sharp, no blur) |
 | `refraction` | `0`–`1` | `0.65` | Snell refraction bend strength |
 | `ior` | `1`–`2.4` | `1.5` | Refractive index (`1` = no bend) |
 | `thickness` | `0`–`96` | `18` | Optical thickness in CSS px |
@@ -29,11 +30,17 @@ description: Integrate and configure Glassy (@edinstvo/glass) WebGL2 liquid-glas
 | `shadow` | `0`–`1` | `0.22` | Fragment-shader SDF drop shadow (works on all shapes & groups) |
 | `light` / `glint` / `rim` | `0`–`1` | `0.3` / `0.35` / `0.25` | Studio light, specular highlight, edge rim |
 | `reflection` | `0`–`1` | `0` | Dielectric Fresnel environment reflection |
-| `adaptation` | `off` \| `tint` \| `contrast` \| `full` | `off` | WCAG-targeted adaptive contrast & `--glass-foreground` |
+| `adaptation` | `off` \| `tint` \| `contrast` \| `full` | `off` | WCAG-targeted adaptive contrast, `data-glass-tone="light\|dark"`, `--glass-foreground` / `--glass-ink` |
+| `adaptation-duration` | `0`–`2000` | `500` | Smooth adaptive transition duration in ms |
 | `shape` | `rounded-rect` \| `circle` \| `ellipse` \| `superellipse` \| `path` | `rounded-rect` | `rounded-rect` supports 4 individual CSS `border-radius` corners |
 | `tempo` | `default` \| `quick` | `default` | Analytical spring speed preset |
 | `merge` | `0`–`64` | `0` | Smooth SDF union radius inside `<edinstvo-glass-group>` |
 | `pull` / `press` / `jelly` | `0`–`1` | `0.35` / `0.5` / `0.6` | Rubber-band drag pull, press swell, out-of-phase liquid wobble |
+| `ripple` | `0`–`1` (or boolean) | `0` | Optical click refraction wave (`<edinstvo-glass ripple>` or `--glass-ripple`) |
+
+## Reactive CSS Custom Properties
+
+- All `--glass-*` tokens (`--glass-frost`, `--glass-tint`, `--glass-depth`, `--glass-material`, `--glass-ripple`, etc.) automatically re-evaluate on `:hover`, `:active`, `:focus-visible`, `@media (prefers-color-scheme: dark)`, and `class` / `data-theme` changes on `<html>` or `<body>`.
 
 ## Backdrop & Readiness
 
