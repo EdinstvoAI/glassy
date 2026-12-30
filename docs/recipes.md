@@ -138,3 +138,66 @@ Uses reactive `--glass-*` CSS custom properties and `ripple` with zero JavaScrip
   Hover to sharpen · Click for optical ripple
 </edinstvo-glass>
 ```
+
+## 7. Dark Glass Dock with Environment Rim Lighting (`env-light`)
+
+Catches vivid color from nearby bright elements along the glass bevel and outer edge with zero CPU readbacks:
+
+```html
+<edinstvo-glass env-light="1" frost="0.32" transparency="0.62" tint="#101116"
+  refraction="0.8" depth="18" rim="0.45" stroke-thickness="1.2"
+  style="width:420px; height:84px; border-radius:999px;">
+  <div style="display:flex; height:100%; align-items:center; justify-content:space-around; color:#fff;">
+    <span>Home</span><span>New</span><span>Library</span>
+  </div>
+</edinstvo-glass>
+```
+
+## 8. Frosted ↔ Clear Material Transition (`transitionTo`)
+
+Smoothly morphs one glass element between frosted and crystal-clear states with mid-flight spring interruption:
+
+```html
+<edinstvo-glass id="panel" material="clear" style="padding:24px; border-radius:28px;">
+  Click button to morph material
+</edinstvo-glass>
+<button id="morph">Toggle Frost</button>
+<script type="module">
+  import "@edinstvo/glass/define";
+  const panel = document.getElementById("panel");
+  let frosted = false;
+  document.getElementById("morph").addEventListener("click", () => {
+    frosted = !frosted;
+    panel.transitionTo(
+      frosted ? { frost: 0.65, transparency: 0.84, tint: "#ffffff", adaptation: "off" } : "clear",
+      { duration: 480, easing: "spring" },
+    );
+  });
+</script>
+```
+
+## 9. React / Next.js + Dev-Only Optical Debugger
+
+```tsx
+import { useEffect } from "react";
+import { Glass, GlassGroup } from "@edinstvo/glass/react";
+
+export function FloatingDock() {
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "development") return;
+    let handle: { destroy(): void } | undefined;
+    import("@edinstvo/glass/debug").then(({ enableGlassDebugger }) => {
+      handle = enableGlassDebugger();
+    });
+    return () => handle?.destroy();
+  }, []);
+
+  return (
+    <GlassGroup merge={24} envLight={1} quality="auto">
+      <Glass material="regular" style={{ padding: "12px 24px", borderRadius: 999 }}>
+        Glassy React
+      </Glass>
+    </GlassGroup>
+  );
+}
+```
