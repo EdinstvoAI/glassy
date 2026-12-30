@@ -10,6 +10,7 @@ description: Integrate and configure Glassy (@edinstvo/glass) WebGL2 liquid-glas
 - **Package name:** `@edinstvo/glass` (zero runtime dependencies, WebGL2 + Canvas2D DOM backdrop painter, automatic CSS `backdrop-filter` fallback).
 - **Web Components:** `import "@edinstvo/glass/define";` registers `<edinstvo-glass>` and `<edinstvo-glass-group>`.
 - **React / Next.js:** `import { Glass, GlassGroup } from "@edinstvo/glass/react";` (SSR-safe, typed, optional `react >= 18` peer).
+- **Optical Debugger (dev-only HUD):** `import { enableGlassDebugger } from "@edinstvo/glass/debug";`
 - **Programmatic API:** `import { attachGlass, setSceneLight, setSceneMaterial, setMotionTempo, setGlassQuality } from "@edinstvo/glass";`
 - **No-JS / CSS fallback stylesheet:** `import "@edinstvo/glass/glass.css";`
 - **Plain HTML (no bundler):** `import "https://esm.sh/@edinstvo/glass/define";`
@@ -39,6 +40,13 @@ description: Integrate and configure Glassy (@edinstvo/glass) WebGL2 liquid-glas
 | `pull` / `press` / `jelly` | `0`–`1` | `0.35` / `0.5` / `0.6` | Rubber-band drag pull, press swell, out-of-phase liquid wobble |
 | `ripple` | `0`–`1` (or boolean) | `0` | Optical click refraction wave (`<edinstvo-glass ripple>` or `--glass-ripple`) |
 | `quality` | `auto` \| `low` \| `high` | `auto` | Adaptive GPU scaling (`low` caps DPR to `1`, 3-tap dispersion, `512px` blur; also `--glass-quality` and `setGlassQuality`) |
+| `env-light` | `0`–`1` | `0` | Per-pixel environment-aware rim color catch & soft inward edge scatter |
+| `debug` | `off` \| `normals` \| `displacement` \| `bevel` \| `fresnel` | `off` | Shader diagnostic visualization (pair with `el.inspect()` or `@edinstvo/glass/debug`) |
+
+## Transitions & Inspection
+
+- `await el.transitionTo("clear" | "regular" | MaterialLayer, { duration?: number, easing?: "ease" | "linear" | "spring" })` smoothly morphs material optics on one element with mid-flight retargeting.
+- `el.inspect()` returns engine status, quality tier, backdrop metadata, effective material, skipped effects, frame timing, and actionable diagnostics.
 
 ## Reactive CSS Custom Properties
 

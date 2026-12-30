@@ -11,6 +11,35 @@ import { MaterialTransition, type MaterialTransitionOptions } from "./material-t
 import { type GlassQuality, QualityMonitor, type ResolvedQuality, onGlassQualityChange, parseQuality, resolveQuality } from "./quality.js";
 import { Renderer, maxShapes } from "./renderer.js";
 
+export type DebugMode = "off" | "normals" | "displacement" | "bevel" | "fresnel";
+
+export interface GlassInspection {
+  engine: "webgl" | "css";
+  ready: boolean;
+  fallbackReason: string | null;
+  quality: ResolvedQuality;
+  debug: DebugMode;
+  backdrop: { kind: Backdrop["kind"]; width: number; height: number; live: boolean } | null;
+  material: Material;
+  skippedEffects: string[];
+  issues: string[];
+  lastFrameMs: number;
+  overlaps: number;
+}
+
+const debugCodes: Record<DebugMode, 0 | 1 | 2 | 3 | 4> = {
+  off: 0,
+  normals: 1,
+  displacement: 2,
+  bevel: 3,
+  fresnel: 4,
+};
+
+export function parseDebugMode(value: string | null | undefined): DebugMode {
+  if (value === "normals" || value === "displacement" || value === "bevel" || value === "fresnel") return value;
+  return "off";
+}
+
 export interface GlassOptions {
   material?: MaterialLayer;
   motion?: Partial<Motion>;
@@ -19,6 +48,7 @@ export interface GlassOptions {
   appear?: boolean;
   geometry?: GeometryLayer;
   quality?: GlassQuality;
+  debug?: DebugMode;
 }
 
 const pad = 32;
@@ -171,6 +201,10 @@ export class GlassSurface {
   private naturalForeground: Rgb | null = null;
   private effectiveKey = "";
   private qualityTier: ResolvedQuality = "high";
+  private lastFrameMs = 0;
+  private lastBackdrop: GlassInspection["backdrop"] = null;
+  private lastOverlaps = 0;
+  private lastFallbackReason: string | null = null;
   private cssTokenSignature = "";
   private readonly checkCssTokens = () => {
     if (!this.connected) return;
@@ -537,6 +571,7 @@ export class GlassSurface {
 
   private layered(backdrop: Backdrop, frame: Frame, bounds: Frame, dpr: number): Backdrop {
     const under = [...surfaces].filter((other) => other !== this && other.frame && other.bounds && overlap(other.bounds, bounds) && this.above(other));
+    this.lastOverlaps = under.length;
     if (!under.length) return backdrop;
     const width = Math.round((frame.right - frame.left) * dpr);
     const height = Math.round((frame.bottom - frame.top) * dpr);
@@ -559,6 +594,8 @@ export class GlassSurface {
   }
 
   private paint(source: Backdrop, rect: DOMRect, list: ShapeBox[], dt: number, forced = false) {
+    const paintStart = performance.now();
+    this.lastBackdrop = { kind: source.kind, width: source.width, height: source.height, live: source.live };
     const dpr = Math.min(devicePixelRatio || 1, this.qualityTier === "low" ? 1 : 2);
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (let i = 0; i < list.length; i++) {
@@ -700,8 +737,11 @@ export class GlassSurface {
       tint,
       lightColor,
       material,
+      diagnostic: debugCodes[parseDebugMode(this.options.debug)],
       lowQuality: this.qualityTier === "low",
     });
+    this.lastFrameMs = +(performance.now() - paintStart).toFixed(2);
+    this.lastFallbackReason = null;
     const effKey = `${material.frost}|${material.depth}|${material.refraction}|${material.glint}|${material.reflection}|${material.adaptation}`;
     if (effKey !== this.effectiveKey) {
       this.effectiveKey = effKey;
@@ -743,6 +783,7 @@ export class GlassSurface {
 
   private fallBack(reason: string) {
     this.failed = true;
+    this.lastFallbackReason = reason;
     this.finishAppearance();
     this.clearFrame();
     this.analyzer?.destroy(); this.analyzer = null;
@@ -761,6 +802,43 @@ export class GlassSurface {
     }
     this.diagnostic("glassFallback", reason);
     this.setEngine("css");
+  }
+
+  inspect(): GlassInspection {
+    const m = this.material;
+    const debug = parseDebugMode(this.options.debug);
+    const skippedEffects: string[] = [];
+    if (m.frost <= 0) skippedEffects.push("frost (0)");
+    if (m.dispersion <= 0) skippedEffects.push("dispersion (0)");
+    else if (this.qualityTier === "low") skippedEffects.push("7-tap spectral dispersion (low quality)");
+    if (m.reflection <= 0) skippedEffects.push("reflection (0)");
+    if (m.envLight <= 0) skippedEffects.push("envLight (0)");
+    if (m.dynamicRefraction <= 0) skippedEffects.push("dynamicRefraction (0)");
+    if (m.adaptation === "off" || m.adaptationStrength <= 0) skippedEffects.push("adaptation (off)");
+    if (this.reduced) skippedEffects.push("motion springs & transitions (prefers-reduced-motion)");
+
+    const issues: string[] = [];
+    const engine = this.host.dataset.engine === "webgl" ? "webgl" : "css";
+    if (engine === "css") issues.push(this.lastFallbackReason ? `CSS fallback active: ${this.lastFallbackReason}` : "CSS fallback active");
+    if (!this.lastBackdrop) issues.push("No backdrop sampled yet");
+    if (this.bounds && (this.bounds.right - this.bounds.left <= 1 || this.bounds.bottom - this.bounds.top <= 1)) {
+      issues.push("Element has collapsed or zero-size bounds");
+    }
+    if (this.lastOverlaps >= 4) issues.push(`High overlap depth (${this.lastOverlaps} lower glass surfaces)`);
+
+    return {
+      engine,
+      ready: this.host.hasAttribute("data-glass-ready"),
+      fallbackReason: engine === "css" ? this.lastFallbackReason : null,
+      quality: this.qualityTier,
+      debug,
+      backdrop: this.lastBackdrop ? { ...this.lastBackdrop } : null,
+      material: { ...m },
+      skippedEffects,
+      issues,
+      lastFrameMs: this.lastFrameMs,
+      overlaps: this.lastOverlaps,
+    };
   }
 }
 
@@ -782,6 +860,7 @@ export function attachGlass(host: HTMLElement, options: GlassOptions = {}) {
     show: () => surface.show(),
     hide: () => surface.hide(),
     transitionTo: (target: "regular" | "clear" | MaterialLayer, options?: MaterialTransitionOptions) => surface.transitionMaterial(target, options),
+    inspect: () => surface.inspect(),
     destroy: () => {
       surface.disconnect();
       canvas.remove();

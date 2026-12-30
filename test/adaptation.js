@@ -70,6 +70,16 @@ export async function checkAdaptation(check, wait) {
       themed.setAttribute("quality", "high");
       await wait(120);
       check("quality='high' sets data-glass-quality='high'", themed.dataset.glassQuality === "high");
+      themed.setAttribute("debug", "bevel");
+      await wait(100);
+      const info = themed.inspect();
+      check("inspect() reports engine, backdrop, debug mode and skipped effects", info.engine === "webgl" && info.ready && info.debug === "bevel" && info.backdrop !== null && Array.isArray(info.skippedEffects));
+      themed.removeAttribute("debug");
+      const { enableGlassDebugger } = await import("/dist/debug.js");
+      const dbg = enableGlassDebugger({ target: themed });
+      check("enableGlassDebugger mounts HUD isolated with data-engine='debug'", Boolean(document.querySelector('[data-engine="debug"]')));
+      dbg.destroy();
+      check("debugger destroy() removes HUD cleanly", !document.querySelector('[data-engine="debug"]'));
     } finally {
       document.documentElement.classList.remove("test-dark-theme");
       styleEl.remove();

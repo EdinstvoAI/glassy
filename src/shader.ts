@@ -286,6 +286,11 @@ void main() {
   }
   if (uDiagnostic == 1) { outColor = vec4((n * 0.5 + 0.5) * mask, mask); return; }
   if (uDiagnostic == 2) { outColor = vec4(vec3(shift / max(uThickness * uDpr, 1.0) * 0.5 + 0.5, 0.5) * mask, mask); return; }
+  if (uDiagnostic == 3) {
+    float edgeRing = smoothstep(-2.0 * uDpr, 0.0, d);
+    outColor = vec4(vec3(s, clamp(f.y / max(band, 1.0), 0.0, 1.0), edgeRing) * mask, mask);
+    return;
+  }
 
   vec2 at = px + shift;
   float squeeze = uFrost <= 0.0 ? 0.0 : max(log2(max(texels, 1.0)), 0.35 * bevelCurve);
@@ -336,6 +341,10 @@ void main() {
   // Symmetric directional specular along light axis (|dot(g, uLightDir)|^3) for crisp studio rim
   float axisSpec = pow(abs(toward), 3.0);
   float dualRim = pow(max(toward, 0.0), 2.2) + pow(max(-toward, 0.0), 2.8) * 0.55;
+  if (uDiagnostic == 4) {
+    outColor = vec4(clamp(vec3(fresnelRim * 1.4, axisSpec, dualRim * 0.65), 0.0, 1.0) * mask, mask);
+    return;
+  }
 
   // Whisper-soft 18px shoulder shade (1.9%) for subtle physical depth without muddy rings
   float shoulderShade = smoothstep(18.0 * uDpr, 0.0, f.y) * 0.019 * (1.0 - axisSpec) * uLight * uLensing;

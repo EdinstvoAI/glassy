@@ -29,7 +29,7 @@ export interface DrawJob {
   tint: readonly [number, number, number];
   material: Material;
   paths?: PathField;
-  diagnostic?: 0 | 1 | 2;
+  diagnostic?: 0 | 1 | 2 | 3 | 4;
   lowQuality?: boolean;
 }
 

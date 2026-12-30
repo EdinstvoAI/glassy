@@ -296,3 +296,10 @@ test("MaterialTransition interpolates smoothly, clamps spring overshoot, and sup
   assert.equal(tr.moving, false);
   assert.equal(tr.value.material.frost, 0);
 });
+
+test("optical debugger module imports cleanly outside a browser", async () => {
+  const { enableGlassDebugger } = await import("../dist/debug.js");
+  const handle = enableGlassDebugger();
+  handle.select(null);
+  handle.destroy();
+});
