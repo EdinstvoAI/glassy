@@ -47,15 +47,26 @@ interface Texture { texture: WebGLTexture; width: number; height: number; frame:
 
 export class Renderer {
   private static instance: Renderer | null | undefined;
+  private static lastFailedAt = 0;
+  private static readonly retryCooldownMs = 2000;
+  static onContextChange: (() => void) | null = null;
   static get shared() {
-    if (Renderer.instance === undefined) {
-      const renderer = new Renderer();
-      Renderer.instance = renderer.setup() ? renderer : null;
+    if (Renderer.instance) return Renderer.instance;
+    if (Renderer.instance === null && performance.now() - Renderer.lastFailedAt < Renderer.retryCooldownMs) return null;
+    const renderer = new Renderer();
+    if (renderer.setup()) {
+      Renderer.instance = renderer;
+      return renderer;
     }
-    return Renderer.instance;
+    Renderer.instance = null;
+    Renderer.lastFailedAt = performance.now();
+    return null;
   }
 
-  onContextChange: (() => void) | null = null;
+  get isLost() {
+    return this.lost;
+  }
+
   private canvas = document.createElement("canvas");
   private gl!: WebGL2RenderingContext;
   private uniforms = {} as Record<(typeof uniformNames)[number], WebGLUniformLocation | null>;
@@ -87,7 +98,7 @@ export class Renderer {
       event.preventDefault();
       this.lost = true;
       this.uniformCache.clear();
-      this.onContextChange?.();
+      Renderer.onContextChange?.();
     });
     this.canvas.addEventListener("webglcontextrestored", () => {
       this.lost = false;
@@ -95,7 +106,7 @@ export class Renderer {
       this.pathTextures.clear();
       this.uniformCache.clear();
       this.lost = !this.compile();
-      this.onContextChange?.();
+      Renderer.onContextChange?.();
     });
     return this.compile();
   }
@@ -127,6 +138,7 @@ export class Renderer {
     this.frameBuffer = gl.createFramebuffer();
     gl.bindVertexArray(gl.createVertexArray());
     gl.enable(gl.SCISSOR_TEST);
+    gl.clearColor(0, 0, 0, 0);
     gl.useProgram(blur);
     gl.uniform1i(gl.getUniformLocation(blur, "uSource"), 0);
     gl.useProgram(lens);
@@ -270,7 +282,8 @@ export class Renderer {
         entry.version = field.version;
       }
       gl.uniform2f(this.pathUniform, field.columns, field.rows);
-      let bytes = [...this.pathTextures.keys()].reduce((sum, path) => sum + path.width * path.height * 4, 0);
+      let bytes = 0;
+      for (const path of this.pathTextures.keys()) bytes += path.width * path.height * 4;
       for (const [path, old] of this.pathTextures) {
         if (this.pathTextures.size <= 4 && bytes <= 32 * 1024 * 1024) break;
         if (path === field) continue;
@@ -423,7 +436,6 @@ export class Renderer {
     const viewY = canvas.height - height;
     gl.viewport(0, viewY, width, height);
     gl.scissor(0, viewY, width, height);
-    gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     const vecLen = job.count * 4;
     this.set2f(u.uCanvas, width, height);

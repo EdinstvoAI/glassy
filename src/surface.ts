@@ -165,10 +165,14 @@ function listen() {
   if (document.body) themeObserver.observe(document.body, { attributes: true, attributeFilter: ["data-theme", "class"] });
   onGlassQualityChange(restyleAll);
   onGlassThemeChange(restyleAll);
-  if (Renderer.shared) Renderer.shared.onContextChange = () => {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    for (const surface of surfaces) surface.onPageVisible();
+  });
+  Renderer.onContextChange = () => {
     for (const surface of surfaces) {
       surface.markUnready();
-      surface.retry();
+      surface.recover(true);
     }
   };
 }
@@ -179,8 +183,13 @@ export class GlassSurface {
   private resize = new ResizeObserver(() => this.restyle());
   private visibility = new IntersectionObserver(([entry]) => {
     this.visible = entry.isIntersecting;
-    if (this.visible) this.invalidate();
-    else this.finishAppearance();
+    if (this.visible) {
+      if (this.failed && !this.forcedColors) this.recover(true);
+      else this.invalidate();
+    } else {
+      this.clearRecoveryTimer();
+      this.finishAppearance();
+    }
   });
   private visible = true;
   private forced = true;
@@ -188,8 +197,13 @@ export class GlassSurface {
   private live = false;
   private connected = false;
   private failed = false;
+  private fallbackKind: "none" | "waiting" | "transient" | "forced-colors" | "no-webgl" = "none";
+  private recoveryTimer: ReturnType<typeof setTimeout> | null = null;
+  private recoveryAttempts = 0;
+  private lastRecoveryNudgeAt = 0;
   private retryCapture = false;
   private readonly backdropReady = () => {
+    this.clearRecoveryTimer();
     this.failed = false;
     this.invalidate();
   };
@@ -229,6 +243,14 @@ export class GlassSurface {
   private measuredHostRect: DOMRect | null = null;
   private measuredShapeRects = new Map<Shape, DOMRect>();
   private canvasStyleKey = "";
+  private shadeEl: HTMLElement | null | undefined = undefined;
+  private shadeStyleKey = "";
+  private lastForeground = "";
+  private touchBuf: [number, number, number] = [0, 0, 0];
+  private rippleBuf: [number, number, number, number] = [0, 0, 0, 0];
+  private effectBuf: [number, number, number, number] = [0, 0, 0, 0];
+  private effectParamsBuf: [number, number, number, number] = [0, 0, 0, 0];
+  private lightDirBuf: [number, number] = [0, 0];
   private readonly checkCssTokens = () => {
     if (!this.connected) return;
     const sig = this.readCssTokenSignature();
@@ -237,7 +259,7 @@ export class GlassSurface {
   private clickEffect = new ClickEffectController();
   private reactiveOptics: ReactiveOpticsController;
   private readonly onEffectDown = (event: PointerEvent) => {
-    if (!this.connected || !event.isPrimary) return;
+    if (!this.connected || this.failed || this.forcedColors || !event.isPrimary) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     const res = this.clickEffect.onPointerDown(event.clientX, event.clientY, this.reduced);
     if (res === "ripple") {
@@ -257,7 +279,7 @@ export class GlassSurface {
     }
   };
   private readonly onEffectUp = () => {
-    if (!this.connected) return;
+    if (!this.connected || this.failed || this.forcedColors) return;
     if (this.clickEffect.onPointerUp(this.reduced)) {
       this.syncEffectState();
       this.invalidate();
@@ -293,6 +315,9 @@ export class GlassSurface {
   }
 
   disconnect() {
+    this.clearRecoveryTimer();
+    this.recoveryAttempts = 0;
+    this.fallbackKind = "none";
     this.adaptationTransition = null; this.adaptationTarget = null; this.naturalForeground = null;
     this.materialTransition?.cancel(); this.materialTransition = null;
     delete this.host.dataset.glassAdapting;
@@ -517,21 +542,71 @@ export class GlassSurface {
     if (this.connected) wake();
   }
 
+  private clearRecoveryTimer() {
+    if (this.recoveryTimer !== null) {
+      clearTimeout(this.recoveryTimer);
+      this.recoveryTimer = null;
+    }
+  }
+
+  private scheduleRecovery(kind: "transient" | "no-webgl") {
+    if (!this.connected || !this.visible || this.forcedColors) return;
+    const maxAttempts = kind === "no-webgl" ? 3 : 6;
+    if (this.recoveryAttempts >= maxAttempts) return;
+    if (this.recoveryTimer !== null) return;
+    const baseMs = kind === "no-webgl" ? 2000 : 250;
+    const delay = Math.min(8000, baseMs * (1 << this.recoveryAttempts));
+    this.recoveryAttempts++;
+    this.recoveryTimer = setTimeout(() => {
+      this.recoveryTimer = null;
+      if (!this.connected || !this.visible || this.forcedColors) return;
+      this.failed = false;
+      this.retryCapture = true;
+      this.invalidate();
+    }, delay);
+  }
+
+  recover(forceCapture = false) {
+    if (!this.connected || this.forcedColors) return;
+    this.clearRecoveryTimer();
+    this.recoveryAttempts = 0;
+    this.failed = false;
+    if (forceCapture) this.retryCapture = true;
+    this.invalidate();
+  }
+
+  onPageVisible() {
+    if (this.failed && !this.forcedColors && this.visible) this.recover(true);
+  }
+
   retry() {
+    this.clearRecoveryTimer();
+    this.recoveryAttempts = 0;
     this.retryCapture = true;
     this.backdropReady();
   }
 
   nudge() {
-    if (this.failed || this.forcedColors) return;
+    if (this.forcedColors) return;
+    if (this.failed) {
+      if (this.fallbackKind === "no-webgl" || this.fallbackKind === "forced-colors") return;
+      const now = performance.now();
+      if (now - this.lastRecoveryNudgeAt < 300) return;
+      this.lastRecoveryNudgeAt = now;
+      this.clearRecoveryTimer();
+      this.failed = false;
+      this.moved = true;
+      wake();
+      return;
+    }
     this.moved = true;
     wake();
   }
 
   syncQuality() {
     if (!this.connected || (!this.moving && !this.live)) return;
-    const cssQuality = parseQuality(getComputedStyle(this.host).getPropertyValue("--glass-quality").trim());
-    const next = resolveQuality(this.options.quality ?? cssQuality, qualityMonitor.tier);
+    const raw = this.options.quality ?? parseQuality(getComputedStyle(this.host).getPropertyValue("--glass-quality").trim());
+    const next = resolveQuality(raw, qualityMonitor.tier);
     if (next !== this.qualityTier) this.restyle();
   }
 
@@ -570,9 +645,18 @@ export class GlassSurface {
     this.moreContrast = mqMoreContrast ? mqMoreContrast.matches : matchMedia("(prefers-contrast: more)").matches;
     this.reduceTransparency = mqReducedTransparency ? mqReducedTransparency.matches : matchMedia("(prefers-reduced-transparency: reduce)").matches;
     const forcedColors = mqForcedColors ? mqForcedColors.matches : matchMedia("(forced-colors: active)").matches;
-    if (forcedColors !== this.forcedColors) this.failed = false;
+    if (forcedColors !== this.forcedColors) {
+      this.clearRecoveryTimer();
+      this.recoveryAttempts = 0;
+      this.failed = false;
+    }
     this.forcedColors = forcedColors;
-    if (forcedColors) this.fallBack("Forced colors are active.");
+    if (forcedColors) this.fallBack("Forced colors are active.", "forced-colors");
+    else if (this.failed) {
+      this.clearRecoveryTimer();
+      this.recoveryAttempts = 0;
+      this.failed = false;
+    }
     if (this.material.adaptation === "off" || !this.material.adaptationStrength) {
       this.analyzer?.destroy(); this.analyzer = null;
       delete this.host.dataset.glassContrast;
@@ -647,7 +731,11 @@ export class GlassSurface {
     if (!this.forced && !this.moved && !this.live && !this.moving) return false;
 
     if (!Renderer.shared) {
-      this.fallBack("WebGL 2 is unavailable.");
+      this.fallBack("WebGL 2 is unavailable.", "no-webgl");
+      return false;
+    }
+    if (Renderer.shared.isLost) {
+      this.fallBack("WebGL context is lost — waiting for restore.", "waiting");
       return false;
     }
     const rect = this.measuredHostRect ?? this.host.getBoundingClientRect();
@@ -681,7 +769,7 @@ export class GlassSurface {
       backdrop = resolveBackdrop(this.host, rect, this.options.source ?? "auto", this.backdropReady, retryCapture);
       this.diagnostic("glassBackdrop", backdrop ? `${backdrop.kind} ${backdrop.width}×${backdrop.height}` : "");
       if (!backdrop) {
-        this.fallBack("Waiting for the backdrop to load.");
+        this.fallBack("Waiting for the backdrop to load.", "waiting");
         return false;
       }
       this.live = this.options.live ?? (backdrop.live && backdrop.image instanceof HTMLVideoElement);
@@ -691,12 +779,16 @@ export class GlassSurface {
       if (!forced && !appearanceChanged && !moving && !this.live && signature === this.signature) return false;
       this.paint(backdrop, rect, list, dt, forced);
       this.signature = signature;
+      this.clearRecoveryTimer();
+      this.recoveryAttempts = 0;
+      this.fallbackKind = "none";
+      if (this.host.dataset.glassQuality !== this.qualityTier) this.host.dataset.glassQuality = this.qualityTier;
       delete this.host.dataset.glassFallback;
       this.setEngine("webgl");
       if (this.appear.settled) this.resolveAppearance();
     } catch (error) {
       if (!backdrop) this.diagnostic("glassBackdrop", "");
-      this.fallBack(error instanceof Error ? error.message : String(error));
+      this.fallBack(error instanceof Error ? error.message : String(error), "transient");
       return false;
     }
     return this.moving || this.live;
@@ -726,9 +818,18 @@ export class GlassSurface {
   }
 
   private layered(backdrop: Backdrop, frame: Frame, bounds: Frame, dpr: number): Backdrop {
-    const under = [...surfaces].filter((other) => other !== this && other.frame && other.bounds && overlap(other.bounds, bounds) && this.above(other));
-    this.lastOverlaps = under.length;
-    if (!under.length) return backdrop;
+    if (surfaces.size <= 1) {
+      this.lastOverlaps = 0;
+      return backdrop;
+    }
+    let under: GlassSurface[] | null = null;
+    for (const other of surfaces) {
+      if (other !== this && other.frame && other.bounds && overlap(other.bounds, bounds) && this.above(other)) {
+        (under ??= []).push(other);
+      }
+    }
+    this.lastOverlaps = under ? under.length : 0;
+    if (!under) return backdrop;
     const width = Math.round((frame.right - frame.left) * dpr);
     const height = Math.round((frame.bottom - frame.top) * dpr);
     this.stack ??= document.createElement("canvas");
@@ -801,12 +902,17 @@ export class GlassSurface {
       const value = this.adaptationTransition.step(target, dt, this.reduced ? 0 : material.adaptationDuration);
       tint = value.tint;
       material = { ...material, transparency: value.transparency, frost: value.frost };
-      const fg = `rgb(${value.foreground.map(c => Math.round(c * 255)).join(" ")})`;
-      this.host.style.setProperty("--glass-foreground", fg);
-      this.host.style.setProperty("--glass-ink", fg);
+      const [fr, fgC, fb] = value.foreground;
+      const fg = `rgb(${Math.round(fr * 255)} ${Math.round(fgC * 255)} ${Math.round(fb * 255)})`;
+      if (fg !== this.lastForeground) {
+        this.lastForeground = fg;
+        this.host.style.setProperty("--glass-foreground", fg);
+        this.host.style.setProperty("--glass-ink", fg);
+      }
       this.host.toggleAttribute("data-glass-adapting", this.adaptationTransition.moving);
       if (!adaptive && !this.adaptationTransition.moving) {
         this.adaptationTransition = null; this.naturalForeground = null;
+        this.lastForeground = "";
         delete this.host.dataset.glassTone;
         if (material.foreground === "auto") {
           this.host.style.removeProperty("--glass-foreground");
@@ -833,35 +939,61 @@ export class GlassSurface {
       this.canvas.style.height = `${cssH}px`;
     }
 
-    const shade = this.host.shadowRoot?.querySelector<HTMLElement>(".shade");
-    if (shade && list.length === 1) {
-      const [box] = list;
-      shade.hidden = box.geometry.shape === "path" || box.geometry.shape === "superellipse";
-      shade.style.borderRadius = box.geometry.shape === "circle" || box.geometry.shape === "ellipse" ? "50%" : "";
-      Object.assign(shade.style, {
-        inset: "auto",
-        left: `${box.x - box.halfW - rect.left}px`,
-        top: `${box.y - box.halfH - rect.top}px`,
-        width: `${box.halfW * 2}px`,
-        height: `${box.halfH * 2}px`,
-      });
-      if (box.geometry.shape === "circle") {
-        const half = Math.min(box.halfW, box.halfH);
-        Object.assign(shade.style, { left: `${box.x - half - rect.left}px`, top: `${box.y - half - rect.top}px`, width: `${half * 2}px`, height: `${half * 2}px` });
+    if (this.host.dataset.engine !== "webgl" && list.length === 1) {
+      if (this.shadeEl === undefined) this.shadeEl = this.host.shadowRoot?.querySelector<HTMLElement>(".shade") ?? null;
+      const shade = this.shadeEl;
+      if (shade) {
+        const [box] = list;
+        const hidden = box.geometry.shape === "path" || box.geometry.shape === "superellipse";
+        const isCircle = box.geometry.shape === "circle";
+        const half = isCircle ? Math.min(box.halfW, box.halfH) : 0;
+        const sx = isCircle ? box.x - half - rect.left : box.x - box.halfW - rect.left;
+        const sy = isCircle ? box.y - half - rect.top : box.y - box.halfH - rect.top;
+        const sw = isCircle ? half * 2 : box.halfW * 2;
+        const sh = isCircle ? half * 2 : box.halfH * 2;
+        const br = isCircle || box.geometry.shape === "ellipse" ? "50%" : "";
+        const sKey = `${hidden ? 1 : 0}|${br}|${sx},${sy},${sw},${sh}`;
+        if (sKey !== this.shadeStyleKey) {
+          this.shadeStyleKey = sKey;
+          shade.hidden = hidden;
+          shade.style.borderRadius = br;
+          shade.style.inset = "auto";
+          shade.style.left = `${sx}px`;
+          shade.style.top = `${sy}px`;
+          shade.style.width = `${sw}px`;
+          shade.style.height = `${sh}px`;
+        }
       }
     }
 
     let peak = Infinity;
-    list.forEach((box, index) => {
-      this.boxes.set([(box.x - left) * dpr, (box.y - top) * dpr, box.halfW * dpr, box.halfH * dpr], index * 4);
+    let hasPath = false;
+    for (let index = 0; index < list.length; index++) {
+      const box = list[index];
+      const o = index * 4;
+      this.boxes[o] = (box.x - left) * dpr;
+      this.boxes[o + 1] = (box.y - top) * dpr;
+      this.boxes[o + 2] = box.halfW * dpr;
+      this.boxes[o + 3] = box.halfH * dpr;
       const geometry = box.geometry;
-      this.forms.set([box.radius * dpr, box.join * dpr, shapeCodes[geometry.shape], geometry.shape === "path" ? box.aspect : geometry.curvature], index * 4);
-      this.radii.set([box.radii[0] * dpr, box.radii[1] * dpr, box.radii[2] * dpr, box.radii[3] * dpr], index * 4);
+      if (geometry.shape === "path") hasPath = true;
+      this.forms[o] = box.radius * dpr;
+      this.forms[o + 1] = box.join * dpr;
+      this.forms[o + 2] = shapeCodes[geometry.shape];
+      this.forms[o + 3] = geometry.shape === "path" ? box.aspect : geometry.curvature;
+      this.radii[o] = box.radii[0] * dpr;
+      this.radii[o + 1] = box.radii[1] * dpr;
+      this.radii[o + 2] = box.radii[2] * dpr;
+      this.radii[o + 3] = box.radii[3] * dpr;
       const st = box.tint ?? tint;
-      this.tints.set([st[0], st[1], st[2], box.glow], index * 4);
-      peak = Math.min(peak, (geometry.shape === "rounded-rect" ? softPeak(box.halfW, box.halfH, box.radius) : Math.min(box.halfW, box.halfH)) * dpr);
-    });
-    const paths = list.some(box => box.geometry.shape === "path") ? (this.geometryAtlas ??= new GeometryAtlas()).update(list) : undefined;
+      this.tints[o] = st[0];
+      this.tints[o + 1] = st[1];
+      this.tints[o + 2] = st[2];
+      this.tints[o + 3] = box.glow;
+      const p = (geometry.shape === "rounded-rect" ? softPeak(box.halfW, box.halfH, box.radius) : Math.min(box.halfW, box.halfH)) * dpr;
+      if (p < peak) peak = p;
+    }
+    const paths = hasPath ? (this.geometryAtlas ??= new GeometryAtlas()).update(list) : undefined;
 
     const shape = this.active();
     let rippleShape: Shape | null = null;
@@ -879,6 +1011,40 @@ export class GlassSurface {
     const eff = this.clickEffect.uniforms();
     const effMaxR = Math.hypot(right - left, bottom - top) * dpr;
 
+    this.touchBuf[0] = ((shape?.touchX ?? 0) - left) * dpr;
+    this.touchBuf[1] = ((shape?.touchY ?? 0) - top) * dpr;
+    this.touchBuf[2] = strength;
+    this.lightDirBuf[0] = x / length;
+    this.lightDirBuf[1] = y / length;
+    let ripple: readonly [number, number, number, number] | undefined;
+    if (rippleShape) {
+      this.rippleBuf[0] = (rippleShape.rippleX - left) * dpr;
+      this.rippleBuf[1] = (rippleShape.rippleY - top) * dpr;
+      this.rippleBuf[2] = rippleShape.rippleTime;
+      this.rippleBuf[3] = rippleShape.rippleStrength;
+      ripple = this.rippleBuf;
+    }
+    let effect: readonly [number, number, number, number] | undefined;
+    let effectParams: readonly [number, number, number, number] | undefined;
+    if (eff) {
+      this.effectBuf[0] = (eff.originX - left) * dpr;
+      this.effectBuf[1] = (eff.originY - top) * dpr;
+      this.effectBuf[2] = eff.progress;
+      this.effectBuf[3] = eff.strength;
+      effect = this.effectBuf;
+      this.effectParamsBuf[0] = eff.kind;
+      this.effectParamsBuf[1] = eff.grain;
+      this.effectParamsBuf[2] = effMaxR;
+      this.effectParamsBuf[3] = Math.round(eff.width * 100) + Math.round(eff.spread * 100) * 1000;
+      effectParams = this.effectParamsBuf;
+    } else if (rippleShape) {
+      this.effectParamsBuf[0] = 0;
+      this.effectParamsBuf[1] = 0;
+      this.effectParamsBuf[2] = effMaxR;
+      this.effectParamsBuf[3] = Math.round(this.clickEffect.config.width * 100) + Math.round(this.clickEffect.config.spread * 100) * 1000;
+      effectParams = this.effectParamsBuf;
+    }
+
     Renderer.shared!.draw({
       target: this.context,
       backdrop,
@@ -894,17 +1060,15 @@ export class GlassSurface {
       peak: Math.max(peak, 1),
       lensing: appearanceRamp(this.appear.value, 1),
       visibility: appearanceRamp(this.appear.value, 0.24),
-      touch: [((shape?.touchX ?? 0) - left) * dpr, ((shape?.touchY ?? 0) - top) * dpr, strength],
-      ripple: rippleShape ? [((rippleShape.rippleX) - left) * dpr, ((rippleShape.rippleY) - top) * dpr, rippleShape.rippleTime, rippleShape.rippleStrength] : undefined,
-      effect: eff ? [(eff.originX - left) * dpr, (eff.originY - top) * dpr, eff.progress, eff.strength] : undefined,
-      effectParams: eff
-        ? [eff.kind, eff.grain, effMaxR, Math.round(eff.width * 100) + Math.round(eff.spread * 100) * 1000]
-        : (rippleShape ? [0, 0, effMaxR, Math.round(this.clickEffect.config.width * 100) + Math.round(this.clickEffect.config.spread * 100) * 1000] : undefined),
+      touch: this.touchBuf,
+      ripple,
+      effect,
+      effectParams,
       effectTint: eff ? eff.tint : undefined,
       dpr,
       uvOrigin: origin,
       uvPerPixel: perPixel,
-      lightDir: [x / length, y / length],
+      lightDir: this.lightDirBuf,
       tint,
       lightColor,
       material,
@@ -952,13 +1116,15 @@ export class GlassSurface {
     this.canvas.hidden = engine === "css";
   }
 
-  private fallBack(reason: string) {
+  private fallBack(reason: string, kind: "waiting" | "transient" | "forced-colors" | "no-webgl" = "transient") {
     this.failed = true;
+    this.fallbackKind = kind;
     this.lastFallbackReason = reason;
     this.finishAppearance();
     this.clearFrame();
     this.analyzer?.destroy(); this.analyzer = null;
     this.adaptationTransition = null; this.adaptationTarget = null; this.naturalForeground = null;
+    this.lastForeground = "";
     this.materialTransition?.cancel(); this.materialTransition = null;
     delete this.host.dataset.glassAdapting;
     delete this.host.dataset.glassTransitioning;
@@ -967,11 +1133,6 @@ export class GlassSurface {
     delete this.host.dataset.glassQuality;
     delete this.host.dataset.glassEffectActive;
     delete this.host.dataset.glassFrozen;
-    this.reactiveOptics.destroy();
-    this.host.removeEventListener("pointerdown", this.onEffectDown);
-    removeEventListener("pointerup", this.onEffectUp);
-    removeEventListener("pointercancel", this.onEffectUp);
-    removeEventListener("blur", this.onEffectUp);
     delete this.host.dataset.glassEffective;
     delete this.host.dataset.glassReady;
     if (this.material.foreground === "auto") {
@@ -980,6 +1141,7 @@ export class GlassSurface {
     }
     this.diagnostic("glassFallback", reason);
     this.setEngine("css");
+    if (kind === "transient" || kind === "no-webgl") this.scheduleRecovery(kind);
   }
 
   inspect(): GlassInspection {
