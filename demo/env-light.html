@@ -103,6 +103,10 @@
 
 <script type="module">
   import "/dist/define.js";
+  if (new URLSearchParams(location.search).has("debug")) {
+    const { enableGlassDebugger } = await import("/dist/debug.js");
+    enableGlassDebugger();
+  }
   const slider = document.getElementById("slider");
   const val = document.getElementById("val");
   const glasses = [...document.querySelectorAll("edinstvo-glass")];
