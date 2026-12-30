@@ -26,7 +26,6 @@ export interface Material {
   foreground: string;
   ior: number;
   dispersionMode: "artistic" | "physical";
-  iridescence: number;
 }
 
 export type TextKey = "tint" | "lightColor" | "adaptation" | "foreground" | "dispersionMode";
@@ -64,12 +63,11 @@ export const ranges: Record<NumericKey, readonly [number, number]> = {
   adaptationStrength: [0, 1],
   adaptationDuration: [0, 2000],
   ior: [1, 2.4],
-  iridescence: [0, 1],
 };
 
 export const numericKeys = Object.keys(ranges) as NumericKey[];
 
-export const defaults: Material = { thickness: 18, strokeThickness: 1, bloom: 0.08, light: 0.3, glint: 0.35, rim: 0.25, lift: 0.03, shadow: 0.22, lightAngle: -45, transparency: 0.96, refraction: 0.65, depth: 12, dispersion: 0.2, frost: 0.18, splay: 0, tint: "auto", lightColor: "#fff", lightSoftness: 0, lightDiffusion: 0, reflection: 0, dynamicRefraction: 0, adaptation: "off", adaptationStrength: 1, adaptationDuration: 500, foreground: "auto", ior: 1.5, dispersionMode: "artistic", iridescence: 0 };
+export const defaults: Material = { thickness: 18, strokeThickness: 1, bloom: 0.08, light: 0.3, glint: 0.35, rim: 0.25, lift: 0.03, shadow: 0.22, lightAngle: -45, transparency: 0.96, refraction: 0.65, depth: 12, dispersion: 0.2, frost: 0.18, splay: 0, tint: "auto", lightColor: "#fff", lightSoftness: 0, lightDiffusion: 0, reflection: 0, dynamicRefraction: 0, adaptation: "off", adaptationStrength: 1, adaptationDuration: 500, foreground: "auto", ior: 1.5, dispersionMode: "artistic" };
 
 /** Opt-in materials. Spread the preset before applying local overrides. */
 export const materialPresets = Object.freeze({
@@ -85,40 +83,7 @@ export const materialPresets = Object.freeze({
     light: 0.22, glint: 0.60, lightSoftness: 0.11, reflection: 0.15,
     rim: 0.09, strokeThickness: 0.65, adaptation: "off",
   } satisfies MaterialLayer),
-  iridescent: Object.freeze({
-    thickness: 22, depth: 15, refraction: 0.82, ior: 1.56, frost: 0.08,
-    transparency: 0.96, dispersion: 0.25, dispersionMode: "physical",
-    iridescence: 0.85, reflection: 0.35, light: 0.36, glint: 0.55,
-    rim: 0.32, strokeThickness: 0.9, bloom: 0.06, lift: 0.02,
-  } satisfies MaterialLayer),
-  crystal: Object.freeze({
-    thickness: 30, depth: 18, refraction: 0.95, ior: 1.72, frost: 0,
-    transparency: 0.99, dispersion: 0.55, dispersionMode: "physical",
-    reflection: 0.42, light: 0.35, glint: 0.65, rim: 0.28,
-    bloom: 0.06, lift: 0, strokeThickness: 0.8, adaptation: "off",
-  } satisfies MaterialLayer),
-  opal: Object.freeze({
-    thickness: 24, depth: 14, refraction: 0.45, ior: 1.45, frost: 0.55,
-    transparency: 0.82, tint: "#f5f4f0", dispersion: 0.05,
-    light: 0.35, lightSoftness: 0.45, lightDiffusion: 0.55,
-    glint: 0.25, rim: 0.2, lift: 0.06, bloom: 0.12,
-  } satisfies MaterialLayer),
-  smoked: Object.freeze({
-    thickness: 22, depth: 14, refraction: 0.72, ior: 1.52, frost: 0.14,
-    transparency: 0.68, tint: "#14161c", dispersion: 0.12,
-    reflection: 0.45, light: 0.28, glint: 0.48, rim: 0.22,
-    lift: 0, bloom: 0.04,
-  } satisfies MaterialLayer),
 });
-
-export type MaterialPresetName = keyof typeof materialPresets;
-
-export function getMaterialPreset(name: string | null | undefined): MaterialLayer | undefined {
-  if (!name) return undefined;
-  return Object.prototype.hasOwnProperty.call(materialPresets, name)
-    ? materialPresets[name as MaterialPresetName]
-    : undefined;
-}
 
 export const clampValue = (key: NumericKey, value: number) => {
   const [min, max] = ranges[key];

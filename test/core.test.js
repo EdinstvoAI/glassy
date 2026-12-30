@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cornerRadius, fitBox, lightVector, softPeak, uvTransform } from "../dist/geometry.js";
 import { Spring, getMotionTempo, motionDefaults, resolveMotion, setMotionTempo } from "../dist/interaction.js";
-import { defaults, getMaterialPreset, materialPresets, numericKeys, ranges, readValue, resolveMaterial, sceneLayer, stackLayers } from "../dist/material.js";
+import { defaults, numericKeys, ranges, readValue, resolveMaterial, sceneLayer, stackLayers } from "../dist/material.js";
 import { adaptiveMaterial, contrast, luminance } from "../dist/adaptation.js";
 import { resolveGeometry } from "../dist/geometry.js";
 import { distanceTransform } from "../dist/distance-field.js";
@@ -264,22 +264,4 @@ test("QualityMonitor adapts down on sustained slow frames and recovers on fast f
   assert.equal(resolveQuality(undefined, "high"), "low");
   setGlassQuality("auto");
   assert.equal(getGlassQuality(), "auto");
-});
-
-test("expanded material library provides distinct presets with iridescence off by default", () => {
-  assert.equal(defaults.iridescence, 0);
-  for (const name of ["regular", "clear", "iridescent", "crystal", "opal", "smoked"]) {
-    const preset = getMaterialPreset(name);
-    assert.ok(preset, name);
-    const resolved = resolveMaterial(preset);
-    for (const key of numericKeys) {
-      assert.ok(resolved[key] >= ranges[key][0] && resolved[key] <= ranges[key][1], `${name}.${key}`);
-    }
-  }
-  assert.equal(getMaterialPreset("toString"), undefined);
-  assert.ok(resolveMaterial(materialPresets.iridescent).iridescence > 0.5);
-  assert.equal(resolveMaterial(materialPresets.crystal).frost, 0);
-  assert.ok(resolveMaterial(materialPresets.crystal).ior > 1.6);
-  assert.ok(resolveMaterial(materialPresets.opal).frost > 0.4);
-  assert.ok(resolveMaterial(materialPresets.smoked).transparency < 0.75);
 });

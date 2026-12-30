@@ -1,6 +1,6 @@
 import type { GlassSource } from "./backdrop.js";
 import { motionKeys } from "./interaction.js";
-import { type MaterialLayer, getMaterialPreset, kebab, numericKeys, readValue, stackLayers } from "./material.js";
+import { type MaterialLayer, kebab, materialPresets, numericKeys, readValue, stackLayers } from "./material.js";
 import { parseQuality } from "./quality.js";
 import { GlassSurface, placeCanvas, readMotion } from "./surface.js";
 import { readGeometry, resolveGeometry, type GeometryLayer } from "./geometry.js";
@@ -217,7 +217,8 @@ export class EdinstvoGlass extends Base {
       const value = this.getAttribute(kebab(key));
       if (value) overrides[key] = value;
     }
-    const preset = getMaterialPreset(this.getAttribute("material"));
+    const presetName = this.getAttribute("material");
+    const preset = presetName === "regular" || presetName === "clear" ? materialPresets[presetName] : undefined;
     return stackLayers(this.parentGroup?.composeMaterial(), preset, this.material, overrides);
   }
 }

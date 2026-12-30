@@ -59,14 +59,6 @@ export async function checkAdaptation(check, wait) {
       await wait(180);
       const effReg = JSON.parse(themed.dataset.glassEffective || "{}");
       check("material='regular' attribute enables adaptation='full'", effReg.adaptation === "full");
-      themed.setAttribute("material", "crystal");
-      await wait(150);
-      const effCrystal = JSON.parse(themed.dataset.glassEffective || "{}");
-      check("material='crystal' attribute sets frost=0 and high refraction", effCrystal.frost === 0 && effCrystal.refraction > 0.9);
-      themed.setAttribute("material", "opal");
-      await wait(150);
-      const effOpal = JSON.parse(themed.dataset.glassEffective || "{}");
-      check("material='opal' attribute raises frost for milky diffusion", effOpal.frost >= 0.5);
       themed.removeAttribute("material");
       document.documentElement.classList.add("test-dark-theme");
       await wait(180);
