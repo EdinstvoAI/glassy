@@ -9,7 +9,7 @@ export interface GlassDebuggerOptions {
 }
 
 export interface GlassDebuggerHandle {
-  select(element: EdinstvoGlass | null): void;
+  select(element: EdinstvoGlass | EdinstvoGlass[] | null): void;
   collapse(): void;
   expand(): void;
   destroy(): void;
@@ -171,10 +171,16 @@ const hudCss = `
   position: fixed; pointer-events: none; z-index: 2147483646;
   border: 1px solid #0d99ff; background: rgb(13 153 255 / .06);
 }
+.highlight.hover { border-style: dashed; background: rgb(13 153 255 / .04); }
 .highlight-tag {
   position: absolute; left: -1px; top: -18px;
   background: #0d99ff; color: #fff; padding: 1px 5px; border-radius: 2px;
   font: 500 10px/14px Inter, -apple-system, sans-serif; white-space: nowrap;
+}
+.selection-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 6px 12px; border-bottom: 1px solid #3c3c3c;
+  background: #262626; font-size: 10.5px; color: #aaa;
 }
 `;
 
@@ -203,13 +209,11 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
   const style = document.createElement("style");
   style.textContent = hudCss;
   const box = document.createElement("div");
-  const highlight = document.createElement("div");
-  highlight.className = "highlight";
-  highlight.hidden = true;
-  root.append(style, highlight, box);
+  const overlays = document.createElement("div");
+  root.append(style, overlays, box);
   document.body.append(host);
 
-  let selected: EdinstvoGlass | null = options.target ?? null;
+  let selection = new Set<EdinstvoGlass>(options.target ? [options.target] : []);
   let hovered: EdinstvoGlass | null = null;
   let collapsed = options.collapsed ?? true;
   let picking = false;
@@ -231,8 +235,13 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
     return items;
   };
 
-  const applyFallbackPreview = (el: EdinstvoGlass | null, active: boolean) => {
-    if (!el) return;
+  /** Targets currently affected by Stage / Quality / Tune / Recapture / CSS actions (all elements when nothing is selected). */
+  const getTargets = (all = getAll()) => {
+    const live = [...selection].filter((el) => el.isConnected);
+    return live.length ? live : all;
+  };
+
+  const applyFallbackPreview = (el: EdinstvoGlass, active: boolean) => {
     const canvas = el.shadowRoot?.querySelector("canvas");
     if (active) {
       el.dataset.engine = "css";
@@ -244,31 +253,47 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
     }
   };
 
-  const restoreDebug = (el: EdinstvoGlass | null) => {
-    if (!el) return;
-    el.removeAttribute("debug");
-    if (simulateFallback) applyFallbackPreview(el, false);
+  const restoreAllDebug = () => {
+    for (const el of getAll()) {
+      el.removeAttribute("debug");
+      if (simulateFallback) applyFallbackPreview(el, false);
+    }
+  };
+
+  const applyStageToTargets = (mode: DebugMode) => {
+    const all = getAll();
+    const targets = new Set(getTargets(all));
+    for (const el of all) {
+      if (targets.has(el) && mode !== "off" && !collapsed) el.setAttribute("debug", mode);
+      else el.removeAttribute("debug");
+    }
   };
 
   const updateHighlight = () => {
-    const target = picking ? hovered : (showOutline && !collapsed ? selected : null);
-    if (!target || !target.isConnected) {
-      highlight.hidden = true;
+    if (collapsed) {
+      overlays.innerHTML = "";
       return;
     }
-    const r = target.getBoundingClientRect();
-    if (r.width <= 0 || r.height <= 0) {
-      highlight.hidden = true;
-      return;
-    }
-    highlight.hidden = false;
-    highlight.style.left = `${r.left}px`;
-    highlight.style.top = `${r.top}px`;
-    highlight.style.width = `${r.width}px`;
-    highlight.style.height = `${r.height}px`;
     const all = getAll();
-    const idx = Math.max(0, all.indexOf(target));
-    highlight.innerHTML = `<span class="highlight-tag">${describeElement(target, idx)} · ${Math.round(r.width)} × ${Math.round(r.height)}</span>`;
+    const items: { el: EdinstvoGlass; isHover: boolean }[] = [];
+    if (showOutline) {
+      for (const el of selection) {
+        if (el.isConnected) items.push({ el, isHover: false });
+      }
+    }
+    if (picking && hovered && hovered.isConnected && !selection.has(hovered)) {
+      items.push({ el: hovered, isHover: true });
+    }
+    overlays.innerHTML = items
+      .map(({ el, isHover }) => {
+        const r = el.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) return "";
+        const idx = Math.max(0, all.indexOf(el));
+        return `<div class="highlight${isHover ? " hover" : ""}" style="left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px">
+          <span class="highlight-tag">${describeElement(el, idx)} · ${Math.round(r.width)} × ${Math.round(r.height)}</span>
+        </div>`;
+      })
+      .join("");
   };
 
   const drawBackdropPreview = (info: GlassInspection) => {
@@ -293,10 +318,12 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
 
   const render = () => {
     const all = getAll();
-    if (!selected || !selected.isConnected) selected = all[0] ?? null;
+    for (const el of [...selection]) {
+      if (!el.isConnected) selection.delete(el);
+    }
 
     if (collapsed) {
-      highlight.hidden = true;
+      overlays.innerHTML = "";
       box.innerHTML = `<button class="fab" data-expand title="Open Glassy Inspector">
         ${glassyLogoSvg(18)}
         <span>Glassy</span>
@@ -305,90 +332,135 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
       return;
     }
 
-    const info: GlassInspection | null = selected ? selected.inspect() : null;
+    const selectedList = [...selection];
+    const primary = selectedList.length === 1 ? selectedList[0] : null;
+    const targets = getTargets(all);
+    const primaryInfo: GlassInspection | null = primary ? primary.inspect() : null;
+    const selectionLabel = selectedList.length === 0
+      ? `Page · All (${all.length})`
+      : selectedList.length === 1
+        ? describeElement(selectedList[0], Math.max(0, all.indexOf(selectedList[0])))
+        : `${selectedList.length} selected`;
+
     let bodyHtml = `<div class="sec muted">No glass elements on page.</div>`;
 
-    if (info && selected) {
-      const r = selected.getBoundingClientRect();
-      if (activeTab === "inspect") {
-        const stageBtns = modes
-          .map((m) => `<button class="seg-btn${info.debug === m.id ? " active" : ""}" data-mode="${m.id}">${m.label}</button>`)
-          .join("");
-        const currentQuality = (selected.getAttribute("quality") as GlassQuality | null) ?? "auto";
-        const qBtns = (["auto", "high", "low"] as const)
-          .map((q) => `<button class="seg-btn${currentQuality === q ? " active" : ""}" data-quality="${q}">${q}</button>`)
-          .join("");
-        const backdropMeta = info.backdrop
-          ? `${info.backdrop.kind} · ${info.backdrop.width}×${info.backdrop.height}`
-          : "none";
-        const sourcesEntries = Object.entries(info.materialSources);
-        const sourcesHtml = sourcesEntries.length
-          ? sourcesEntries.map(([k, src]) => `<div class="list-line"><span class="muted">${k}</span><span>${src}</span></div>`).join("")
-          : `<div class="muted">All defaults</div>`;
-        const skippedHtml = info.skippedEffects.length
-          ? info.skippedEffects.join(", ")
-          : "None";
-        const issuesHtml = info.issues.length
-          ? info.issues.map((i) => `<div class="warn">${i}</div>`).join("")
-          : `<div class="ok">No conflicts detected</div>`;
+    if (all.length) {
+      const stageBtns = modes
+        .map((m) => `<button class="seg-btn${activeMode === m.id ? " active" : ""}" data-mode="${m.id}">${m.label}</button>`)
+        .join("");
+      const firstQuality = (targets[0]?.getAttribute("quality") as GlassQuality | null) ?? "auto";
+      const sameQuality = targets.every((el) => ((el.getAttribute("quality") as GlassQuality | null) ?? "auto") === firstQuality);
+      const qBtns = (["auto", "high", "low"] as const)
+        .map((q) => `<button class="seg-btn${sameQuality && firstQuality === q ? " active" : ""}" data-quality="${q}">${q}</button>`)
+        .join("");
 
-        bodyHtml = `
-          <div class="sec">
-            <div class="sec-head"><span>Layout &amp; Pipeline</span><span class="muted num">${info.lastFrameMs} ms</span></div>
-            <div class="grid2">
-              <div class="field"><span class="field-k">X</span><span class="field-v">${Math.round(r.left)}</span></div>
-              <div class="field"><span class="field-k">Y</span><span class="field-v">${Math.round(r.top)}</span></div>
-              <div class="field"><span class="field-k">W</span><span class="field-v">${Math.round(r.width)}</span></div>
-              <div class="field"><span class="field-k">H</span><span class="field-v">${Math.round(r.height)}</span></div>
-              <div class="field"><span class="field-k">Engine</span><span class="field-v">${info.engine}</span></div>
-              <div class="field"><span class="field-k">Quality</span><span class="field-v">${info.quality}</span></div>
+      if (activeTab === "inspect") {
+        if (primary && primaryInfo) {
+          const r = primary.getBoundingClientRect();
+          const backdropMeta = primaryInfo.backdrop
+            ? `${primaryInfo.backdrop.kind} · ${primaryInfo.backdrop.width}×${primaryInfo.backdrop.height}`
+            : "none";
+          const sourcesEntries = Object.entries(primaryInfo.materialSources);
+          const sourcesHtml = sourcesEntries.length
+            ? sourcesEntries.map(([k, src]) => `<div class="list-line"><span class="muted">${k}</span><span>${src}</span></div>`).join("")
+            : `<div class="muted">All defaults</div>`;
+          const skippedHtml = primaryInfo.skippedEffects.length ? primaryInfo.skippedEffects.join(", ") : "None";
+          const issuesHtml = primaryInfo.issues.length
+            ? primaryInfo.issues.map((i) => `<div class="warn">${i}</div>`).join("")
+            : `<div class="ok">No conflicts detected</div>`;
+
+          bodyHtml = `
+            <div class="sec">
+              <div class="sec-head"><span>Layout &amp; Pipeline</span><span class="muted num">${primaryInfo.lastFrameMs} ms</span></div>
+              <div class="grid2">
+                <div class="field"><span class="field-k">X</span><span class="field-v">${Math.round(r.left)}</span></div>
+                <div class="field"><span class="field-k">Y</span><span class="field-v">${Math.round(r.top)}</span></div>
+                <div class="field"><span class="field-k">W</span><span class="field-v">${Math.round(r.width)}</span></div>
+                <div class="field"><span class="field-k">H</span><span class="field-v">${Math.round(r.height)}</span></div>
+                <div class="field"><span class="field-k">Engine</span><span class="field-v">${primaryInfo.engine}</span></div>
+                <div class="field"><span class="field-k">Quality</span><span class="field-v">${primaryInfo.quality}</span></div>
+              </div>
             </div>
-          </div>
-          <div class="sec">
-            <div class="sec-head"><span>Stage</span></div>
-            <div class="seg">${stageBtns}</div>
-          </div>
-          ${info.backdropImage ? `<div class="sec">
-            <div class="sec-head"><span>Backdrop</span><span class="muted num">${backdropMeta}</span></div>
-            <div class="preview-wrap"><canvas class="preview-canvas" width="256" height="112" data-preview></canvas></div>
-          </div>` : ""}
-          <div class="sec">
-            <div class="sec-head"><span>Quality Policy</span></div>
-            <div class="seg">${qBtns}</div>
-          </div>
-          <div class="sec">
-            <div class="sec-head"><span>Overrides</span></div>
-            ${sourcesHtml}
-          </div>
-          <div class="sec">
-            <div class="sec-head"><span>Skipped Effects</span></div>
-            <div class="muted">${skippedHtml}</div>
-          </div>
-          <div class="sec">
-            <div class="sec-head"><span>Conflicts</span><button class="text-btn" data-copy-json>${Date.now() - copiedAt < 1400 ? "Copied" : "Copy JSON"}</button></div>
-            ${issuesHtml}
-          </div>
-        `;
+            <div class="sec">
+              <div class="sec-head"><span>Stage</span></div>
+              <div class="seg">${stageBtns}</div>
+            </div>
+            ${primaryInfo.backdropImage ? `<div class="sec">
+              <div class="sec-head"><span>Backdrop</span><span class="muted num">${backdropMeta}</span></div>
+              <div class="preview-wrap"><canvas class="preview-canvas" width="256" height="112" data-preview></canvas></div>
+            </div>` : ""}
+            <div class="sec">
+              <div class="sec-head"><span>Quality Policy</span></div>
+              <div class="seg">${qBtns}</div>
+            </div>
+            <div class="sec">
+              <div class="sec-head"><span>Overrides</span></div>
+              ${sourcesHtml}
+            </div>
+            <div class="sec">
+              <div class="sec-head"><span>Skipped Effects</span></div>
+              <div class="muted">${skippedHtml}</div>
+            </div>
+            <div class="sec">
+              <div class="sec-head"><span>Conflicts</span><button class="text-btn" data-copy-json>${Date.now() - copiedAt < 1400 ? "Copied" : "Copy JSON"}</button></div>
+              ${issuesHtml}
+            </div>
+          `;
+        } else {
+          // Scene / Multi-selection overview
+          const infos = targets.map((el) => el.inspect());
+          const webglCount = infos.filter((i) => i.engine === "webgl").length;
+          const totalFrameMs = infos.reduce((sum, i) => sum + i.lastFrameMs, 0);
+          const allIssues = infos.flatMap((info, idx) =>
+            info.issues.map((msg) => `${describeElement(targets[idx], all.indexOf(targets[idx]))}: ${msg}`),
+          );
+          const issuesHtml = allIssues.length
+            ? allIssues.map((i) => `<div class="warn">${i}</div>`).join("")
+            : `<div class="ok">No conflicts across ${targets.length} surfaces</div>`;
+
+          bodyHtml = `
+            <div class="sec">
+              <div class="sec-head"><span>${selectedList.length ? `Selection (${targets.length})` : `All Surfaces (${targets.length})`}</span><span class="muted num">${totalFrameMs.toFixed(1)} ms</span></div>
+              <div class="grid2">
+                <div class="field"><span class="field-k">WebGL</span><span class="field-v">${webglCount}</span></div>
+                <div class="field"><span class="field-k">CSS</span><span class="field-v">${targets.length - webglCount}</span></div>
+              </div>
+            </div>
+            <div class="sec">
+              <div class="sec-head"><span>Stage (${selectedList.length ? "Selected" : "All"})</span></div>
+              <div class="seg">${stageBtns}</div>
+            </div>
+            <div class="sec">
+              <div class="sec-head"><span>Quality Policy (${selectedList.length ? "Selected" : "All"})</span></div>
+              <div class="seg">${qBtns}</div>
+            </div>
+            <div class="sec">
+              <div class="sec-head"><span>Conflicts</span><button class="text-btn" data-copy-json>${Date.now() - copiedAt < 1400 ? "Copied" : "Copy JSON"}</button></div>
+              ${issuesHtml}
+            </div>
+          `;
+        }
       } else if (activeTab === "tune") {
-        const m = info.material;
+        const refMaterial = targets[0].inspect().material;
         const rows = tuneFields
           .map((f) => {
-            const val = m[f.key];
+            const val = refMaterial[f.key];
+            const mixed = targets.some((el) => Math.abs(el.inspect().material[f.key] - val) > 0.005);
             return `<label class="tune-row">
               <span class="muted">${f.key}</span>
               <input type="range" data-tune="${f.attr}" min="${f.min}" max="${f.max}" step="${f.step}" value="${val}">
-              <span class="tune-val">${f.step >= 1 ? Math.round(val) : val.toFixed(2)}</span>
+              <span class="tune-val">${mixed ? "Mix" : (f.step >= 1 ? Math.round(val) : val.toFixed(2))}</span>
             </label>`;
           })
           .join("");
         const copied = Date.now() - copiedAt < 1400;
         bodyHtml = `<div class="sec">
-          <div class="sec-head"><span>Material</span><span><button class="text-btn" data-reset style="margin-right:10px;color:#aaa">Reset</button><button class="text-btn" data-copy>${copied ? "Copied" : "Copy attrs"}</button></span></div>
+          <div class="sec-head"><span>Material (${selectedList.length ? targets.length : "All"})</span><span><button class="text-btn" data-reset style="margin-right:10px;color:#aaa">Reset</button><button class="text-btn" data-copy>${copied ? "Copied" : "Copy attrs"}</button></span></div>
           ${rows}
         </div>`;
       } else {
-        const selRect = r;
-        const selIndex = all.indexOf(selected);
+        const selRect = primary?.getBoundingClientRect() ?? null;
+        const selIndex = primary ? all.indexOf(primary) : -1;
         const overlapsRect = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
         const rows = all
           .map((el, i) => {
@@ -396,8 +468,8 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
             const er = el.getBoundingClientRect();
             const isGroup = el.tagName.toLowerCase().includes("group");
             const isNested = Boolean(el.parentElement?.closest("edinstvo-glass-group"));
-            const rel = el !== selected && overlapsRect(er, selRect) ? (i < selIndex ? "↑ " : "↓ ") : "";
-            return `<button class="layer-row${el === selected ? " active" : ""}" data-select="${i}">
+            const rel = primary && selRect && el !== primary && overlapsRect(er, selRect) ? (i < selIndex ? "↑ " : "↓ ") : "";
+            return `<button class="layer-row${selection.has(el) ? " active" : ""}" data-select="${i}">
               <span class="layer-left">
                 ${isNested ? `<span class="layer-indent">└</span>` : ""}
                 ${layerIconSvg(isGroup)}
@@ -415,12 +487,16 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
       <div class="head">
         <div class="brand">${glassyLogoSvg(16)}<span>Glassy</span></div>
         <div class="actions">
-          <button class="icon-btn${picking ? " active" : ""}" data-pick title="Select element">⌖</button>
+          <button class="icon-btn${picking ? " active" : ""}" data-pick title="Pick elements (Shift+Click for multi)">⌖</button>
           <button class="icon-btn${showOutline ? " active" : ""}" data-outline title="Show bounds">□</button>
           <button class="icon-btn" data-recapture title="Recapture backdrop">↻</button>
           <button class="icon-btn${simulateFallback ? " active" : ""}" data-fallback title="Preview CSS fallback">CSS</button>
           <button class="icon-btn" data-collapse title="Collapse">✕</button>
         </div>
+      </div>
+      <div class="selection-bar">
+        <span>${selectionLabel}</span>
+        <span>${selection.size ? `<button class="text-btn" data-clear-sel>Clear</button>` : `<span class="muted">Shift+Click = multi</span>`}</span>
       </div>
       <div class="tabs">
         <button class="tab${activeTab === "inspect" ? " active" : ""}" data-tab="inspect">Inspect</button>
@@ -430,15 +506,22 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
       <div class="body">${bodyHtml}</div>
     </div>`;
 
-    if (info && activeTab === "inspect") drawBackdropPreview(info);
+    if (primaryInfo && activeTab === "inspect") drawBackdropPreview(primaryInfo);
     updateHighlight();
   };
 
-  const select = (el: EdinstvoGlass | null) => {
-    if (selected === el) return;
-    restoreDebug(selected);
-    selected = el;
-    if (selected && activeMode !== "off" && !collapsed) selected.setAttribute("debug", activeMode);
+  const select = (input: EdinstvoGlass | EdinstvoGlass[] | null) => {
+    if (input === null) selection = new Set();
+    else if (Array.isArray(input)) selection = new Set(input);
+    else selection = new Set([input]);
+    applyStageToTargets(activeMode);
+    render();
+  };
+
+  const toggleSelect = (el: EdinstvoGlass) => {
+    if (selection.has(el)) selection.delete(el);
+    else selection.add(el);
+    applyStageToTargets(activeMode);
     render();
   };
 
@@ -453,21 +536,22 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
   const collapse = () => {
     collapsed = true;
     if (picking) setPicking(false);
-    restoreDebug(selected);
+    restoreAllDebug();
     render();
   };
 
   const expand = () => {
     collapsed = false;
-    if (selected && activeMode !== "off") selected.setAttribute("debug", activeMode);
+    applyStageToTargets(activeMode);
     render();
   };
 
-  const onBoxClick = (event: Event) => {
-    const target = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-expand],[data-collapse],[data-pick],[data-outline],[data-recapture],[data-fallback],[data-tab],[data-mode],[data-quality],[data-select],[data-copy],[data-copy-json],[data-reset]");
+  const onBoxClick = (event: MouseEvent) => {
+    const target = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-expand],[data-collapse],[data-pick],[data-outline],[data-recapture],[data-fallback],[data-tab],[data-mode],[data-quality],[data-select],[data-clear-sel],[data-copy],[data-copy-json],[data-reset]");
     if (!target) return;
     if (target.hasAttribute("data-expand")) { expand(); return; }
     if (target.hasAttribute("data-collapse")) { collapse(); return; }
+    if (target.hasAttribute("data-clear-sel")) { select(null); return; }
     if (target.hasAttribute("data-pick")) {
       setPicking(!picking);
       return;
@@ -477,66 +561,73 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
       render();
       return;
     }
-    if (target.hasAttribute("data-recapture") && selected) {
-      selected.invalidate();
+    const targets = getTargets();
+    if (target.hasAttribute("data-recapture")) {
+      for (const el of targets) el.invalidate();
       render();
       return;
     }
-    if (target.hasAttribute("data-fallback") && selected) {
+    if (target.hasAttribute("data-fallback")) {
       simulateFallback = !simulateFallback;
-      applyFallbackPreview(selected, simulateFallback);
+      for (const el of targets) applyFallbackPreview(el, simulateFallback);
       render();
       return;
     }
     const tab = target.getAttribute("data-tab") as Tab | null;
     if (tab) { activeTab = tab; render(); return; }
     const mode = target.getAttribute("data-mode") as DebugMode | null;
-    if (mode && selected) {
+    if (mode) {
       activeMode = mode;
-      if (mode === "off") selected.removeAttribute("debug");
-      else selected.setAttribute("debug", mode);
+      applyStageToTargets(mode);
       render();
       return;
     }
     const quality = target.getAttribute("data-quality") as GlassQuality | null;
-    if (quality && selected) {
-      selected.setAttribute("quality", quality);
+    if (quality) {
+      for (const el of targets) el.setAttribute("quality", quality);
       render();
       return;
     }
     const selIdx = target.getAttribute("data-select");
     if (selIdx !== null) {
       const el = getAll()[Number(selIdx)] ?? null;
-      if (el) select(el);
+      if (el) {
+        if (event.shiftKey || event.metaKey || event.ctrlKey) toggleSelect(el);
+        else select(el);
+      }
       return;
     }
-    if (target.hasAttribute("data-copy") && selected) {
-      const m = selected.inspect().material;
+    if (target.hasAttribute("data-copy") && targets.length) {
+      const m = targets[0].inspect().material;
       const snippet = tuneFields.map((f) => `${f.attr}="${f.step >= 1 ? Math.round(m[f.key]) : m[f.key].toFixed(2)}"`).join(" ");
       navigator.clipboard?.writeText(snippet).catch(() => {});
       copiedAt = Date.now();
       render();
       return;
     }
-    if (target.hasAttribute("data-copy-json") && selected) {
-      const { backdropImage: _img, ...serializable } = selected.inspect();
-      navigator.clipboard?.writeText(JSON.stringify(serializable, null, 2)).catch(() => {});
+    if (target.hasAttribute("data-copy-json") && targets.length) {
+      const payload = targets.length === 1
+        ? (({ backdropImage: _img, ...rest }) => rest)(targets[0].inspect())
+        : targets.map((el) => (({ backdropImage: _img, ...rest }) => rest)(el.inspect()));
+      navigator.clipboard?.writeText(JSON.stringify(payload, null, 2)).catch(() => {});
       copiedAt = Date.now();
       render();
       return;
     }
-    if (target.hasAttribute("data-reset") && selected) {
-      for (const f of tuneFields) selected.removeAttribute(f.attr);
+    if (target.hasAttribute("data-reset")) {
+      for (const el of targets) {
+        for (const f of tuneFields) el.removeAttribute(f.attr);
+      }
       render();
     }
   };
 
   const onBoxInput = (event: Event) => {
     const target = event.target as HTMLInputElement | null;
-    if (!target || !selected) return;
+    if (!target) return;
     const attr = target.getAttribute("data-tune");
     if (!attr) return;
-    selected.setAttribute(attr, target.value);
+    for (const el of getTargets()) el.setAttribute(attr, target.value);
     const valSpan = target.parentElement?.querySelector(".tune-val");
     if (valSpan) {
       const num = Number(target.value);
@@ -576,7 +667,12 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
     event.stopPropagation();
     event.stopImmediatePropagation();
     const el = findGlassAt(event);
-    if (el) select(el);
+    if (!el) {
+      if (!event.shiftKey) select(null);
+      return;
+    }
+    if (event.shiftKey || event.metaKey || event.ctrlKey) toggleSelect(el);
+    else select(el);
   };
 
   const onDocClick = (event: MouseEvent) => {
@@ -589,7 +685,10 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
     }
     if (collapsed) return;
     const el = findGlassAt(event);
-    if (el) select(el);
+    if (el) {
+      if (event.shiftKey || event.metaKey || event.ctrlKey) toggleSelect(el);
+      else select(el);
+    }
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -614,7 +713,7 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
   const destroy = () => {
     window.clearInterval(timer);
     if (picking) document.documentElement.style.cursor = "";
-    restoreDebug(selected);
+    restoreAllDebug();
     box.removeEventListener("click", onBoxClick);
     box.removeEventListener("input", onBoxInput);
     document.removeEventListener("pointermove", onDocMove, true);
