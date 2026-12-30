@@ -19,7 +19,9 @@ export interface GlassInspection {
   fallbackReason: string | null;
   quality: ResolvedQuality;
   debug: DebugMode;
+  layer: number;
   backdrop: { kind: Backdrop["kind"]; width: number; height: number; live: boolean } | null;
+  backdropImage: Backdrop["image"] | null;
   material: Material;
   materialSources: Partial<Record<keyof Material, "scene" | "css" | "local">>;
   skippedEffects: string[];
@@ -204,6 +206,7 @@ export class GlassSurface {
   private qualityTier: ResolvedQuality = "high";
   private lastFrameMs = 0;
   private lastBackdrop: GlassInspection["backdrop"] = null;
+  private lastBackdropImage: Backdrop["image"] | null = null;
   private lastOverlaps = 0;
   private lastFallbackReason: string | null = null;
   private lastCssTokens: MaterialLayer = {};
@@ -265,6 +268,8 @@ export class GlassSurface {
     this.connected = false;
     this.finishAppearance();
     this.clearFrame();
+    this.lastBackdrop = null;
+    this.lastBackdropImage = null;
     surfaces.delete(this);
     this.resize.disconnect();
     this.visibility.disconnect();
@@ -599,6 +604,7 @@ export class GlassSurface {
   private paint(source: Backdrop, rect: DOMRect, list: ShapeBox[], dt: number, forced = false) {
     const paintStart = performance.now();
     this.lastBackdrop = { kind: source.kind, width: source.width, height: source.height, live: source.live };
+    this.lastBackdropImage = source.image;
     const dpr = Math.min(devicePixelRatio || 1, this.qualityTier === "low" ? 1 : 2);
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (let i = 0; i < list.length; i++) {
@@ -874,7 +880,9 @@ export class GlassSurface {
       fallbackReason: engine === "css" ? this.lastFallbackReason : null,
       quality: this.qualityTier,
       debug,
+      layer: this.layer,
       backdrop: this.lastBackdrop ? { ...this.lastBackdrop } : null,
+      backdropImage: this.lastBackdropImage,
       material: { ...m },
       materialSources,
       skippedEffects,

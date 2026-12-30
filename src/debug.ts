@@ -134,6 +134,7 @@ const hudCss = `
 .muted { color: #9ca3af; }
 
 .spark { width: 100%; height: 28px; display: block; background: rgb(255 255 255 / .03); border-radius: 6px; margin-bottom: 8px; }
+.preview { width: 100%; height: 68px; display: block; border-radius: 7px; border: 1px solid rgb(255 255 255 / .12); background: repeating-conic-gradient(#1f2937 0% 25%, #111827 0% 50%) 50% / 12px 12px; margin-bottom: 8px; object-fit: cover; }
 .row { display: grid; grid-template-columns: 88px 1fr 38px; align-items: center; gap: 8px; margin-bottom: 6px; }
 .row input[type=range] { width: 100%; accent-color: #ff6b4a; margin: 0; }
 .row .val { text-align: right; color: #e5e7eb; }
@@ -146,8 +147,11 @@ const hudCss = `
 }
 .el-item:hover { background: rgb(255 255 255 / .08); }
 .el-item.active { border-color: #ff6b4a; background: rgb(255 107 74 / .14); }
+.badges { display: inline-flex; align-items: center; gap: 4px; }
 .badge { font-size: 10px; padding: 1px 6px; border-radius: 999px; background: rgb(34 197 94 / .18); color: #4ade80; }
 .badge.css { background: rgb(245 158 11 / .2); color: #fbbf24; }
+.badge.rel { background: rgb(96 165 250 / .2); color: #93c5fd; }
+.badge.under { background: rgb(244 114 182 / .2); color: #f472b6; }
 .copy-btn {
   border: 1px solid rgb(255 255 255 / .16); background: rgb(255 255 255 / .06);
   color: #fff; border-radius: 6px; padding: 3px 8px; cursor: pointer; font: 600 10.5px/1 system-ui, sans-serif;
@@ -202,16 +206,42 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
   let collapsed = options.collapsed ?? false;
   let picking = false;
   let showOutline = true;
+  let simulateFallback = false;
   let activeTab: Tab = "overview";
   let activeMode: DebugMode = "off";
   let copiedAt = 0;
   const history: number[] = [];
   let timer = 0;
 
-  const getAll = () => [...document.querySelectorAll("edinstvo-glass, edinstvo-glass-group")].filter(isInspectable);
+  const getAll = () => {
+    const items = [...document.querySelectorAll("edinstvo-glass, edinstvo-glass-group")].filter(isInspectable);
+    // Sort top-most paint layer first (higher layer/z-index, then later in DOM)
+    items.sort((a, b) => {
+      const la = a.inspect().layer;
+      const lb = b.inspect().layer;
+      if (la !== lb) return lb - la;
+      return (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) ? 1 : -1;
+    });
+    return items;
+  };
+
+  const applyFallbackPreview = (el: EdinstvoGlass | null, active: boolean) => {
+    if (!el) return;
+    const canvas = el.shadowRoot?.querySelector("canvas");
+    if (active) {
+      el.dataset.engine = "css";
+      delete el.dataset.glassReady;
+      if (canvas) canvas.hidden = true;
+    } else {
+      if (canvas) canvas.hidden = false;
+      el.invalidate();
+    }
+  };
 
   const restoreDebug = (el: EdinstvoGlass | null) => {
-    if (el) el.removeAttribute("debug");
+    if (!el) return;
+    el.removeAttribute("debug");
+    if (simulateFallback) applyFallbackPreview(el, false);
   };
 
   const updateHighlight = () => {
@@ -305,8 +335,9 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
             <span class="k">engine</span><span class="v">${info.engine}${info.ready ? " (ready)" : ""}</span>
             <span class="k">lastFrame</span><span class="v">${info.lastFrameMs} ms · quality ${info.quality}</span>
             <span class="k">backdrop</span><span class="v">${backdropText}</span>
-            <span class="k">overlaps</span><span class="v">${info.overlaps}</span>
+            <span class="k">layer / over</span><span class="v">z:${info.layer} · ${info.overlaps} under</span>
           </div>
+          ${info.backdropImage ? `<div class="sec"><div class="label">Backdrop Preview</div><canvas class="preview" width="318" height="68" data-preview></canvas></div>` : ""}
           <div class="sec">
             <div class="label">Quality Policy</div>
             <div class="modes">${qBtns}</div>
@@ -336,13 +367,19 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
           ${rows}
         `;
       } else {
-        bodyHtml = all
+        const selRect = selected.getBoundingClientRect();
+        const selIndex = all.indexOf(selected);
+        const overlapsRect = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+        bodyHtml = `<div class="label">Paint Order (Top → Bottom)</div>` + all
           .map((el, i) => {
             const st = el.inspect();
             const r = el.getBoundingClientRect();
+            const rel = el !== selected && overlapsRect(r, selRect)
+              ? (i < selIndex ? `<span class="badge rel">above</span>` : `<span class="badge under">under</span>`)
+              : "";
             return `<button class="el-item${el === selected ? " active" : ""}" data-select="${i}">
-              <span>${describeElement(el, i)} <span class="muted">${Math.round(r.width)}×${Math.round(r.height)}</span></span>
-              <span class="badge${st.engine === "css" ? " css" : ""}">${st.engine}</span>
+              <span>${describeElement(el, i)} <span class="muted">z:${st.layer} · ${Math.round(r.width)}×${Math.round(r.height)}</span></span>
+              <span class="badges">${rel}<span class="badge${st.engine === "css" ? " css" : ""}">${st.engine}</span></span>
             </button>`;
           })
           .join("");
@@ -355,6 +392,8 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
         <div class="actions">
           <button class="icon-btn${picking ? " active" : ""}" data-pick title="Pick glass element on page">⌖</button>
           <button class="icon-btn${showOutline ? " active" : ""}" data-outline title="Toggle element outline">□</button>
+          <button class="icon-btn" data-recapture title="Force backdrop recapture">↻</button>
+          <button class="icon-btn${simulateFallback ? " active" : ""}" data-fallback title="Simulate CSS fallback" style="width:auto;padding:0 5px;font-size:10px;font-weight:700">CSS</button>
           <button class="icon-btn" data-collapse title="Minimize to logo">–</button>
           <button class="icon-btn" data-close title="Close debugger">✕</button>
         </div>
@@ -365,10 +404,20 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
       <div class="tabs">
         <button class="tab${activeTab === "overview" ? " active" : ""}" data-tab="overview">Overview</button>
         <button class="tab${activeTab === "tune" ? " active" : ""}" data-tab="tune">Tune</button>
-        <button class="tab${activeTab === "elements" ? " active" : ""}" data-tab="elements">Elements (${all.length})</button>
+        <button class="tab${activeTab === "elements" ? " active" : ""}" data-tab="elements">Layers (${all.length})</button>
       </div>
       <div class="body">${bodyHtml}</div>
     </div>`;
+    if (info?.backdropImage && activeTab === "overview") {
+      const preview = box.querySelector<HTMLCanvasElement>("[data-preview]");
+      const ctx = preview?.getContext("2d");
+      if (preview && ctx) {
+        try {
+          ctx.clearRect(0, 0, preview.width, preview.height);
+          ctx.drawImage(info.backdropImage, 0, 0, preview.width, preview.height);
+        } catch {}
+      }
+    }
     updateHighlight();
   };
 
@@ -408,6 +457,17 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
     }
     if (target.hasAttribute("data-outline")) {
       showOutline = !showOutline;
+      render();
+      return;
+    }
+    if (target.hasAttribute("data-recapture") && selected) {
+      selected.invalidate();
+      render();
+      return;
+    }
+    if (target.hasAttribute("data-fallback") && selected) {
+      simulateFallback = !simulateFallback;
+      applyFallbackPreview(selected, simulateFallback);
       render();
       return;
     }
