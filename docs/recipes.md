@@ -138,3 +138,105 @@ Uses reactive `--glass-*` CSS custom properties and `ripple` with zero JavaScrip
   Hover to sharpen · Click for optical ripple
 </edinstvo-glass>
 ```
+
+## 7. Dark Glass Dock with Environment Rim Lighting (`env-light`)
+
+Catches vivid color from nearby bright elements along the glass bevel and outer edge with zero CPU readbacks:
+
+```html
+<edinstvo-glass env-light="1" frost="0.32" transparency="0.62" tint="#101116"
+  refraction="0.8" depth="18" rim="0.45" stroke-thickness="1.2"
+  style="width:420px; height:84px; border-radius:999px;">
+  <div style="display:flex; height:100%; align-items:center; justify-content:space-around; color:#fff;">
+    <span>Home</span><span>New</span><span>Library</span>
+  </div>
+</edinstvo-glass>
+```
+
+## 8. Frosted ↔ Clear Material Transition (`transitionTo`)
+
+Smoothly morphs one glass element between frosted and crystal-clear states with mid-flight spring interruption:
+
+```html
+<edinstvo-glass id="panel" material="clear" style="padding:24px; border-radius:28px;">
+  Click button to morph material
+</edinstvo-glass>
+<button id="morph">Toggle Frost</button>
+<script type="module">
+  import "@edinstvo/glass/define";
+  const panel = document.getElementById("panel");
+  let frosted = false;
+  document.getElementById("morph").addEventListener("click", () => {
+    frosted = !frosted;
+    panel.transitionTo(
+      frosted ? { frost: 0.65, transparency: 0.84, tint: "#ffffff", adaptation: "off" } : "clear",
+      { duration: 480, easing: "spring" },
+    );
+  });
+</script>
+```
+
+## 9. React / Next.js + Dev-Only Optical Debugger
+
+```tsx
+import { useEffect } from "react";
+import { Glass, GlassGroup } from "@edinstvo/glass/react";
+
+export function FloatingDock() {
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "development") return;
+    let handle: { destroy(): void } | undefined;
+    import("@edinstvo/glass/debug").then(({ enableGlassDebugger }) => {
+      handle = enableGlassDebugger();
+    });
+    return () => handle?.destroy();
+  }, []);
+
+  return (
+    <GlassGroup merge={24} envLight={1} quality="auto">
+      <Glass material="regular" style={{ padding: "12px 24px", borderRadius: 999 }}>
+        Glassy React
+      </Glass>
+    </GlassGroup>
+  );
+}
+```
+
+## 10. Optical Magnifying Loupe (`magnify`)
+
+```html
+<edinstvo-glass material="clear" magnify="1.55" shape="circle" depth="16" dispersion="0.22"
+  env-light="0.6" style="width:140px; height:140px; border-radius:999px;">
+</edinstvo-glass>
+```
+
+## 11. Interactive Click Effects (Baikal Ice, Real Cracks, Defrost & Tunable Prism)
+
+```html
+<!-- Transparent Baikal ice on click -->
+<edinstvo-glass material="clear" click-effect="freeze" click-mode="toggle" effect-grain="0.5"></edinstvo-glass>
+
+<!-- Physical glass fracture with per-shard refraction -->
+<edinstvo-glass material="clear" click-effect="crack" effect-spread="1.3"></edinstvo-glass>
+
+<!-- Fogged glass dissolving in organic pockets -->
+<edinstvo-glass frost="0.68" click-effect="defrost" effect-duration="1500"></edinstvo-glass>
+
+<!-- Custom-colored chromatic shockwave -->
+<edinstvo-glass material="clear" click-effect="prism" effect-tint="#38bdf8" effect-width="1.2" effect-spread="1.5"></edinstvo-glass>
+```
+
+## 12. Reactive Pointer & Proximity Optics (`reactive` + `bindOptics`)
+
+```html
+<edinstvo-glass id="heroGlass" material="clear" reactive="pointer" reactive-strength="0.9"></edinstvo-glass>
+<script type="module">
+  import "@edinstvo/glass/define";
+  const el = document.getElementById("heroGlass");
+  el.bindOptics({
+    source: "proximity",
+    radius: 260,
+    map: { magnify: [1, 1.22], dispersion: [0.05, 0.5], envLight: [0.3, 0.9] },
+  });
+</script>
+```

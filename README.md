@@ -248,6 +248,49 @@ Enabled environment reflections use the unpolarized dielectric Fresnel equations
 ```html
 <edinstvo-glass ior="1.5" reflection="1" dispersion-mode="physical"
   dispersion="0.5" thickness="12" depth="12" frost="0.1">
+</edinstvo-glass>
+```
+
+## Optical magnification (`magnify`)
+
+Set `magnify` (`0.5`–`3`, default `1`, or `--glass-magnify`) to turn any glass element into an optical magnifying loupe (`> 1`) or concave lens (`< 1`):
+
+```html
+<edinstvo-glass material="clear" magnify="1.55" shape="circle" depth="16" dispersion="0.22"></edinstvo-glass>
+```
+
+## Interactive click optical effects
+
+Configure shader-driven click effects with `click-effect`, `click-mode`, and fine-grained tuning attributes (all also available as `--glass-*` CSS custom properties and React props):
+
+| Attribute | Values / Range | Default | Notes |
+| --- | --- | --- | --- |
+| `click-effect` | `off` \| `freeze` \| `melt` \| `defrost` \| `crack` \| `prism` \| `ripple` | `off` | `freeze` shorthand attribute also enables `freeze` |
+| `click-mode` | `toggle` \| `hold` \| `pulse` \| `once` | `toggle` (`pulse` for `prism`/`ripple`) | Interaction trigger behavior |
+| `effect-strength` | `0`–`1` | `0.75` | Overall effect intensity |
+| `effect-duration` | `100`–`4000` ms | `650` (`1300` for `melt`/`defrost`) | Transition / wave duration |
+| `effect-grain` | `0`–`1` | `0.35` | Ice bubble density (`freeze`) or fracture density (`crack`) |
+| `effect-width` | `0.2`–`2.5` | `1` | Wave ring width (`prism`, `ripple`) or thaw band width (`melt`, `defrost`) |
+| `effect-spread` | `0`–`2.5` | `1` | Chromatic RGB dispersion split (`prism`, `crack`) |
+| `effect-tint` | CSS color \| `auto` \| `none` | `auto` | Custom wave/ice color (`auto` = rainbow for `prism`, deep cyan for `freeze`) |
+
+Programmatic methods on `<edinstvo-glass>` and `attachGlass()`: `triggerEffect({ x?, y?, effect? })`, `clearEffect()`, `toggleEffect({ x?, y?, effect? })`, `freeze({ x?, y? })`, `unfreeze()`, `toggleFreeze({ x?, y? })`. Dispatches `glass-effect` (`{ effect, active }`) and toggles `data-glass-effect-active` / `data-glass-frozen`.
+
+## Reactive optics (`reactive` & `bindOptics`)
+
+Drive material optics smoothly from pointer angle, cursor proximity, or viewport scroll:
+
+```html
+<edinstvo-glass material="clear" reactive="pointer" reactive-strength="0.9"></edinstvo-glass>
+```
+
+```js
+const unbind = glass.bindOptics({
+  source: "proximity",
+  radius: 260,
+  map: { magnify: [1, 1.24], dispersion: [0.05, 0.5], envLight: [0.25, 0.9] },
+});
+```
   Content
 </edinstvo-glass>
 ```

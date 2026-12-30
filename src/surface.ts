@@ -3,12 +3,14 @@ import { paintElementContent, resolveRadii } from "./capture.js";
 import { resolveTint, prefersDark } from "./color.js";
 import { BackdropAnalyzer, adaptiveMaterial, type BackdropAnalysis, type Rgb } from "./adaptation.js";
 import { AdaptiveTransition, type AdaptiveAppearance } from "./adaptive-transition.js";
+import { ClickEffectController, type ClickEffectConfig, type ClickEffectKind, readClickEffect } from "./effects.js";
 import { cornerRadius, lightVector, softPeak, uvTransform, readGeometry, shapeCodes, type GeometryLayer } from "./geometry.js";
 import { GeometryAtlas } from "./distance-field.js";
 import { type Motion, type MotionTempo, Shape, type ShapeBox, Spring, motionKeys, resolveMotion, still } from "./interaction.js";
 import { type Material, type MaterialLayer, type SceneLight, kebab, materialPresets, numericKeys, readValue, resolveMaterial, sceneLayer, stackLayers } from "./material.js";
 import { MaterialTransition, type MaterialTransitionOptions } from "./material-transition.js";
 import { type GlassQuality, QualityMonitor, type ResolvedQuality, onGlassQualityChange, parseQuality, resolveQuality } from "./quality.js";
+import { type OpticsBinding, ReactiveOpticsController, readReactiveConfig } from "./reactive.js";
 import { Renderer, maxShapes } from "./renderer.js";
 
 export type DebugMode = "off" | "normals" | "displacement" | "bevel" | "fresnel";
@@ -52,6 +54,7 @@ export interface GlassOptions {
   geometry?: GeometryLayer;
   quality?: GlassQuality;
   debug?: DebugMode;
+  clickEffect?: Partial<ClickEffectConfig>;
 }
 
 const pad = 32;
@@ -216,9 +219,39 @@ export class GlassSurface {
     const sig = this.readCssTokenSignature();
     if (sig !== this.cssTokenSignature) this.restyle();
   };
+  private clickEffect = new ClickEffectController();
+  private reactiveOptics: ReactiveOpticsController;
+  private readonly onEffectDown = (event: PointerEvent) => {
+    if (!this.connected || !event.isPrimary) return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    const res = this.clickEffect.onPointerDown(event.clientX, event.clientY, this.reduced);
+    if (res === "ripple") {
+      const shape = this.shapes.get(this.host) ?? this.active();
+      if (shape) {
+        shape.rippleX = event.clientX;
+        shape.rippleY = event.clientY;
+        shape.rippleTime = 0;
+        shape.rippleStrength = this.clickEffect.config.strength;
+      }
+      this.invalidate();
+      return;
+    }
+    if (res === "triggered" || res === "cleared") {
+      this.syncEffectState();
+      this.invalidate();
+    }
+  };
+  private readonly onEffectUp = () => {
+    if (!this.connected) return;
+    if (this.clickEffect.onPointerUp(this.reduced)) {
+      this.syncEffectState();
+      this.invalidate();
+    }
+  };
 
   constructor(private host: HTMLElement, private canvas: HTMLCanvasElement, private options: GlassOptions = {}, private group = false) {
     this.context = canvas.getContext("2d")!;
+    this.reactiveOptics = new ReactiveOpticsController(host, () => this.invalidate());
   }
 
   connect() {
@@ -232,6 +265,10 @@ export class GlassSurface {
     for (const type of ["pointerenter", "pointerleave", "pointerdown", "pointerup", "focusin", "focusout"] as const) {
       this.host.addEventListener(type, this.checkCssTokens);
     }
+    this.host.addEventListener("pointerdown", this.onEffectDown);
+    addEventListener("pointerup", this.onEffectUp);
+    addEventListener("pointercancel", this.onEffectUp);
+    addEventListener("blur", this.onEffectUp);
     if (!this.group) this.track(this.host);
     if (this.options.appear && this.appear.target === 1) {
       this.appear.snap(0);
@@ -248,6 +285,13 @@ export class GlassSurface {
     delete this.host.dataset.glassReady;
     delete this.host.dataset.glassTone;
     delete this.host.dataset.glassQuality;
+    delete this.host.dataset.glassEffectActive;
+    delete this.host.dataset.glassFrozen;
+    this.reactiveOptics.destroy();
+    this.host.removeEventListener("pointerdown", this.onEffectDown);
+    removeEventListener("pointerup", this.onEffectUp);
+    removeEventListener("pointercancel", this.onEffectUp);
+    removeEventListener("blur", this.onEffectUp);
     this.analyzer?.destroy(); this.analyzer = null;
     this.host.style.removeProperty("--glass-foreground");
     this.host.style.removeProperty("--glass-ink");
@@ -319,6 +363,74 @@ export class GlassSurface {
 
   hide() {
     return this.transitionTo(0);
+  }
+
+  private effectOrigin(options?: { x?: number; y?: number }) {
+    const rect = this.host.getBoundingClientRect();
+    return {
+      x: options?.x ?? rect.left + rect.width * 0.5,
+      y: options?.y ?? rect.top + rect.height * 0.5,
+    };
+  }
+
+  private syncEffectState() {
+    const active = this.clickEffect.active;
+    const kind = this.clickEffect.effectKind;
+    this.host.toggleAttribute("data-glass-effect-active", active);
+    this.host.toggleAttribute("data-glass-frozen", active && kind === "freeze");
+    this.host.dispatchEvent(new CustomEvent("glass-effect", { detail: { effect: kind, active }, bubbles: true }));
+  }
+
+  triggerEffect(options?: { x?: number; y?: number; effect?: ClickEffectKind }) {
+    const { x, y } = this.effectOrigin(options);
+    const kind = options?.effect ?? this.clickEffect.config.effect;
+    if (kind === "ripple") {
+      const shape = this.shapes.get(this.host) ?? this.active();
+      if (shape) {
+        shape.rippleX = x;
+        shape.rippleY = y;
+        shape.rippleTime = 0;
+        shape.rippleStrength = this.clickEffect.config.strength;
+      }
+      this.invalidate();
+      return true;
+    }
+    const ok = this.clickEffect.trigger(x, y, kind, this.reduced);
+    if (ok) {
+      this.syncEffectState();
+      this.invalidate();
+    }
+    return ok;
+  }
+
+  clearEffect() {
+    this.clickEffect.clear(this.reduced);
+    this.syncEffectState();
+    this.invalidate();
+  }
+
+  toggleEffect(options?: { x?: number; y?: number; effect?: ClickEffectKind }) {
+    const { x, y } = this.effectOrigin(options);
+    const active = this.clickEffect.toggle(x, y, options?.effect, this.reduced);
+    this.syncEffectState();
+    this.invalidate();
+    return active;
+  }
+
+  freeze(options?: { x?: number; y?: number }) {
+    return this.triggerEffect({ ...options, effect: "freeze" });
+  }
+
+  unfreeze() {
+    this.clearEffect();
+  }
+
+  toggleFreeze(options?: { x?: number; y?: number }) {
+    return this.toggleEffect({ ...options, effect: "freeze" });
+  }
+
+  bindOptics(binding: OpticsBinding) {
+    return this.reactiveOptics.bind(binding);
   }
 
   transitionMaterial(target: "regular" | "clear" | MaterialLayer, options: MaterialTransitionOptions = {}) {
@@ -467,6 +579,8 @@ export class GlassSurface {
     }
     this.layer = parseInt(style.zIndex) || 0;
     this.reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    this.clickEffect.configure(readClickEffect(this.host, this.options.clickEffect));
+    this.reactiveOptics.configure(readReactiveConfig(this.host));
     this.tint = resolveTint(this.material.tint);
     this.lightColor = resolveTint(this.material.lightColor);
     const base = resolveMotion(this.options.motion, readMotion(this.host));
@@ -494,6 +608,8 @@ export class GlassSurface {
   private get moving() {
     if (this.materialTransition?.moving) return true;
     if (this.adaptationTransition?.moving) return true;
+    if (this.clickEffect.moving) return true;
+    if (this.reactiveOptics.moving) return true;
     if (!this.appear.settled) return true;
     for (const shape of this.shapes.values()) if (shape.moving || shape.pressed) return true;
     return false;
@@ -513,6 +629,10 @@ export class GlassSurface {
       shape.read(shape.element.getBoundingClientRect(), this.moved, grow);
       shape.step(dt);
     }
+    const wasEffectActive = this.clickEffect.active;
+    this.clickEffect.step(dt);
+    if (wasEffectActive !== this.clickEffect.active) this.syncEffectState();
+    this.reactiveOptics.step(dt, this.reduced);
     const previousAppearance = this.appear.value;
     if (this.reduced) this.appear.snap(this.appear.target);
     else this.appear.step(dt);
@@ -714,6 +834,7 @@ export class GlassSurface {
     for (const candidate of this.shapes.values()) {
       if (candidate.rippleTime >= 0 && (!rippleShape || candidate.rippleTime < rippleShape.rippleTime)) rippleShape = candidate;
     }
+    material = this.reactiveOptics.apply(material, this.reduced);
     const follow = shape?.motion.follow ?? 0;
     const [baseX, baseY] = lightVector(material.lightAngle);
     const x = baseX + (shape?.pointerX.value ?? 0) * follow;
@@ -721,6 +842,8 @@ export class GlassSurface {
     const length = Math.hypot(x, y) || 1;
     const strength = (shape?.glow.value ?? 0) * (shape?.motion.glow ?? 0) * 2;
     const { origin, perPixel } = uvTransform({ left, top }, backdrop.map, 1, 1, dpr);
+    const eff = this.clickEffect.uniforms();
+    const effMaxR = Math.hypot(right - left, bottom - top) * dpr;
 
     Renderer.shared!.draw({
       target: this.context,
@@ -739,6 +862,11 @@ export class GlassSurface {
       visibility: appearanceRamp(this.appear.value, 0.24),
       touch: [((shape?.touchX ?? 0) - left) * dpr, ((shape?.touchY ?? 0) - top) * dpr, strength],
       ripple: rippleShape ? [((rippleShape.rippleX) - left) * dpr, ((rippleShape.rippleY) - top) * dpr, rippleShape.rippleTime, rippleShape.rippleStrength] : undefined,
+      effect: eff ? [(eff.originX - left) * dpr, (eff.originY - top) * dpr, eff.progress, eff.strength] : undefined,
+      effectParams: eff
+        ? [eff.kind, eff.grain, effMaxR, Math.round(eff.width * 100) + Math.round(eff.spread * 100) * 1000]
+        : (rippleShape ? [0, 0, effMaxR, Math.round(this.clickEffect.config.width * 100) + Math.round(this.clickEffect.config.spread * 100) * 1000] : undefined),
+      effectTint: eff ? eff.tint : undefined,
       dpr,
       uvOrigin: origin,
       uvPerPixel: perPixel,
@@ -803,6 +931,13 @@ export class GlassSurface {
     delete this.host.dataset.glassContrast;
     delete this.host.dataset.glassTone;
     delete this.host.dataset.glassQuality;
+    delete this.host.dataset.glassEffectActive;
+    delete this.host.dataset.glassFrozen;
+    this.reactiveOptics.destroy();
+    this.host.removeEventListener("pointerdown", this.onEffectDown);
+    removeEventListener("pointerup", this.onEffectUp);
+    removeEventListener("pointercancel", this.onEffectUp);
+    removeEventListener("blur", this.onEffectUp);
     delete this.host.dataset.glassEffective;
     delete this.host.dataset.glassReady;
     if (this.material.foreground === "auto") {
@@ -911,6 +1046,13 @@ export function attachGlass(host: HTMLElement, options: GlassOptions = {}) {
     show: () => surface.show(),
     hide: () => surface.hide(),
     transitionTo: (target: "regular" | "clear" | MaterialLayer, options?: MaterialTransitionOptions) => surface.transitionMaterial(target, options),
+    triggerEffect: (opts?: { x?: number; y?: number; effect?: ClickEffectKind }) => surface.triggerEffect(opts),
+    clearEffect: () => surface.clearEffect(),
+    toggleEffect: (opts?: { x?: number; y?: number; effect?: ClickEffectKind }) => surface.toggleEffect(opts),
+    freeze: (opts?: { x?: number; y?: number }) => surface.freeze(opts),
+    unfreeze: () => surface.unfreeze(),
+    toggleFreeze: (opts?: { x?: number; y?: number }) => surface.toggleFreeze(opts),
+    bindOptics: (binding: OpticsBinding) => surface.bindOptics(binding),
     inspect: () => surface.inspect(),
     destroy: () => {
       surface.disconnect();

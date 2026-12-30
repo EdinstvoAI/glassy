@@ -9,11 +9,13 @@ import {
   type Ref,
 } from "react";
 import type { GlassSource } from "./backdrop.js";
+import type { ClickEffectKind, ClickEffectMode } from "./effects.js";
 import { defineGlass, type EdinstvoGlass, type EdinstvoGlassGroup } from "./element.js";
 import type { GeometryLayer, GlassShape } from "./geometry.js";
 import type { MotionTempo } from "./interaction.js";
 import { kebab, type MaterialLayer } from "./material.js";
 import type { GlassQuality } from "./quality.js";
+import type { ReactiveSource } from "./reactive.js";
 
 export type GlassPresetName = "regular" | "clear";
 
@@ -55,6 +57,18 @@ export interface GlassProps {
   reflection?: number;
   dynamicRefraction?: number;
   envLight?: number;
+  magnify?: number;
+  clickEffect?: ClickEffectKind;
+  clickMode?: ClickEffectMode;
+  effectStrength?: number;
+  effectDuration?: number;
+  effectGrain?: number;
+  effectWidth?: number;
+  effectSpread?: number;
+  effectTint?: string;
+  freeze?: boolean | ClickEffectMode;
+  reactive?: ReactiveSource;
+  reactiveStrength?: number;
   adaptation?: "off" | "tint" | "contrast" | "full";
   adaptationStrength?: number;
   adaptationDuration?: number;
@@ -85,6 +99,15 @@ const camelAttrKeys = new Set([
   "lightDiffusion",
   "dynamicRefraction",
   "envLight",
+  "clickEffect",
+  "clickMode",
+  "effectStrength",
+  "effectDuration",
+  "effectGrain",
+  "effectWidth",
+  "effectSpread",
+  "effectTint",
+  "reactiveStrength",
   "adaptationStrength",
   "adaptationDuration",
   "viewBox",
@@ -99,6 +122,7 @@ function mapProps(props: GlassProps) {
     material,
     geometry,
     ripple,
+    freeze,
     appear,
     live,
     viewBox,
@@ -111,6 +135,8 @@ function mapProps(props: GlassProps) {
   if (typeof material === "string") attrs.material = material;
   if (ripple === true) attrs.ripple = "";
   else if (typeof ripple === "number") attrs.ripple = String(ripple);
+  if (freeze === true) attrs.freeze = "";
+  else if (typeof freeze === "string") attrs.freeze = freeze;
   if (appear) attrs.appear = "";
   if (live !== undefined) attrs.live = String(live);
   if (viewBox !== undefined) attrs["view-box"] = Array.isArray(viewBox) ? viewBox.join(" ") : viewBox;

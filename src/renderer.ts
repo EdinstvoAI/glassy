@@ -21,6 +21,9 @@ export interface DrawJob {
   visibility: number;
   touch: readonly [number, number, number];
   ripple?: readonly [number, number, number, number];
+  effect?: readonly [number, number, number, number];
+  effectParams?: readonly [number, number, number, number];
+  effectTint?: readonly [number, number, number, number];
   dpr: number;
   uvOrigin: readonly [number, number];
   uvPerPixel: readonly [number, number];
@@ -33,7 +36,7 @@ export interface DrawJob {
   lowQuality?: boolean;
 }
 
-const uniformNames = ["uBoxes", "uForms", "uRadii", "uTints", "uCount", "uCanvas", "uUvOrigin", "uUvPerPx", "uTexSize", "uLightDir", "uLightColor", "uLightSoftness", "uLightDiffusion", "uReflection", "uFlow", "uEnvLight", "uTint", "uTouch", "uRipple", "uViewY", "uPad", "uDpr", "uPeak", "uLensing", "uVisibility", "uLight", "uTransparency", "uThickness", "uRefraction", "uDepth", "uDispersion", "uFrost", "uSplay", "uBloom", "uGlint", "uRim", "uLift", "uShadow"] as const;
+const uniformNames = ["uBoxes", "uForms", "uRadii", "uTints", "uCount", "uCanvas", "uUvOrigin", "uUvPerPx", "uTexSize", "uLightDir", "uLightColor", "uLightSoftness", "uLightDiffusion", "uReflection", "uFlow", "uEnvLight", "uMagnify", "uTint", "uTouch", "uRipple", "uEffect", "uEffectParams", "uEffectTint", "uViewY", "uPad", "uDpr", "uPeak", "uLensing", "uVisibility", "uLight", "uTransparency", "uThickness", "uRefraction", "uDepth", "uDispersion", "uFrost", "uSplay", "uBloom", "uGlint", "uRim", "uLift", "uShadow"] as const;
 const maxTextures = 32;
 const maxTextureBytes = 64 * 1024 * 1024;
 const maxTextureSide = 4096;
@@ -404,6 +407,12 @@ export class Renderer {
     this.set3f(u.uTouch, job.touch[0], job.touch[1], job.touch[2]);
     const rip = job.ripple;
     this.set4f(u.uRipple, rip?.[0] ?? 0, rip?.[1] ?? 0, rip?.[2] ?? 0, rip?.[3] ?? 0);
+    const eff = job.effect;
+    this.set4f(u.uEffect, eff?.[0] ?? 0, eff?.[1] ?? 0, eff?.[2] ?? 0, eff?.[3] ?? 0);
+    const ep = job.effectParams;
+    this.set4f(u.uEffectParams, ep?.[0] ?? 0, ep?.[1] ?? 0, ep?.[2] ?? 0, ep?.[3] ?? 0);
+    const et = job.effectTint;
+    this.set4f(u.uEffectTint, et?.[0] ?? 0, et?.[1] ?? 0, et?.[2] ?? 0, et?.[3] ?? 0);
     this.set2f(u.uUvOrigin, job.uvOrigin[0], job.uvOrigin[1]);
     this.set2f(u.uUvPerPx, job.uvPerPixel[0], job.uvPerPixel[1]);
     this.set2f(u.uTexSize, texture.width, texture.height);
@@ -419,6 +428,7 @@ export class Renderer {
     this.set1f(u.uReflection, m.reflection);
     this.set1f(u.uFlow, m.dynamicRefraction);
     this.set1f(u.uEnvLight, m.envLight);
+    this.set1f(u.uMagnify, m.magnify);
     this.set1f(u.uTransparency, m.transparency);
     this.set1f(u.uThickness, m.thickness);
     this.set1f(this.strokeUniform, m.strokeThickness);

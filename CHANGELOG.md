@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.4
+
+- Add optical magnification lens (`magnify` `0.5–3`, default `1`, `--glass-magnify`, supported in `transitionTo()` and `@edinstvo/glass/react`): `> 1` magnifies the backdrop like a real loupe with smooth bevel transition, `< 1` acts as a concave lens.
+- Add shader-driven interactive click optical effects (`click-effect="freeze | melt | defrost | crack | prism | ripple | off"` + `freeze` shorthand):
+  - `freeze`: transparent deep Baikal-style ice with 3-layer parallax angular fractures, internal slab refraction, and 2-layer suspended air bubbles.
+  - `crack`: physical impact-centered glass fracture with per-shard 3D tilt/twist UV displacement, razor-thin light/dark optical facets, and chromatic RGB edge splits.
+  - `melt`: progressive thermal thaw from the click point with intermediate de-fogging gradient, refractive water meniscus, and glistening condensation droplets.
+  - `defrost`: multi-octave organic fog dissolution across random expanding pockets across the entire pane.
+  - `prism`: expanding chromatic shockwave ring with tunable width, RGB spread, and custom or rainbow color.
+- Add flexible click-effect configuration (`click-mode="toggle | hold | pulse | once"`, `effect-strength`, `effect-duration`, `effect-grain`, `effect-width`, `effect-spread`, `effect-tint` + matching `--glass-*` tokens), element/surface methods (`triggerEffect()`, `clearEffect()`, `toggleEffect()`, `freeze()`, `unfreeze()`, `toggleFreeze()`), runtime state attributes (`data-glass-effect-active`, `data-glass-frozen`), and `glass-effect` custom event.
+- Add lightweight reactive optics (`reactive="pointer | proximity | scroll | off"`, `reactive-strength="0..1"`, `--glass-reactive`, `--glass-reactive-strength`) and programmatic `bindOptics({ source, radius?, map })` for binding pointer, proximity, or scroll signals to any numeric material property.
+
 ## 1.2.3
 
 - Add official zero-dependency, SSR-safe React / Next.js adapter at `@edinstvo/glass/react` (`<Glass>` and `<GlassGroup>` with `forwardRef`, full TypeScript props, and automatic DOM property syncing for `source`, `material`, and `geometry`).

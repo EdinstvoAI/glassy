@@ -1,8 +1,10 @@
 import type { GlassSource } from "./backdrop.js";
+import type { ClickEffectKind } from "./effects.js";
 import { motionKeys } from "./interaction.js";
 import { type MaterialLayer, kebab, materialPresets, numericKeys, readValue, stackLayers } from "./material.js";
 import type { MaterialTransitionOptions } from "./material-transition.js";
 import { parseQuality } from "./quality.js";
+import type { OpticsBinding } from "./reactive.js";
 import { GlassSurface, parseDebugMode, placeCanvas, readMotion } from "./surface.js";
 import { readGeometry, resolveGeometry, type GeometryLayer } from "./geometry.js";
 
@@ -76,7 +78,7 @@ const css = `
 const materialAttributes = new Map(numericKeys.map((key) => [kebab(key), key]));
 
 export class EdinstvoGlass extends Base {
-  static observedAttributes = ["source", "live", "material", "quality", "debug", "tint", "light-color", "adaptation", "foreground", "dispersion-mode", "shape", "curvature", "path", "view-box", "fill-rule", "appear", "layer", "tempo", ...motionKeys, ...materialAttributes.keys()];
+  static observedAttributes = ["source", "live", "material", "quality", "debug", "click-effect", "click-mode", "effect-strength", "effect-duration", "effect-grain", "effect-width", "effect-spread", "effect-tint", "freeze", "freeze-frost", "freeze-duration", "freeze-grain", "freeze-tint", "reactive", "reactive-strength", "tint", "light-color", "adaptation", "foreground", "dispersion-mode", "shape", "curvature", "path", "view-box", "fill-rule", "appear", "layer", "tempo", ...motionKeys, ...materialAttributes.keys()];
 
   protected surface: GlassSurface;
   private group: EdinstvoGlassGroup | null = null;
@@ -165,6 +167,34 @@ export class EdinstvoGlass extends Base {
 
   inspect() {
     return this.surface.inspect();
+  }
+
+  triggerEffect(options?: { x?: number; y?: number; effect?: ClickEffectKind }) {
+    return this.surface.triggerEffect(options);
+  }
+
+  clearEffect() {
+    this.surface.clearEffect();
+  }
+
+  toggleEffect(options?: { x?: number; y?: number; effect?: ClickEffectKind }) {
+    return this.surface.toggleEffect(options);
+  }
+
+  freeze(options?: { x?: number; y?: number }) {
+    return this.surface.freeze(options);
+  }
+
+  unfreeze() {
+    this.surface.unfreeze();
+  }
+
+  toggleFreeze(options?: { x?: number; y?: number }) {
+    return this.surface.toggleFreeze(options);
+  }
+
+  bindOptics(binding: OpticsBinding) {
+    return this.surface.bindOptics(binding);
   }
 
   attributeChangedCallback() {
