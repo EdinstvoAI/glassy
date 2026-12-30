@@ -17,11 +17,20 @@ export interface MaterialSnapshot {
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+// Interpolate colors in approximate linear energy space (gamma 2.0) to avoid muddy dark midpoints
 const mixRgb = (a: Rgb, b: Rgb, t: number): Rgb => [
-  clamp01(mix(a[0], b[0], t)),
-  clamp01(mix(a[1], b[1], t)),
-  clamp01(mix(a[2], b[2], t)),
+  Math.sqrt(clamp01(mix(a[0] * a[0], b[0] * b[0], t))),
+  Math.sqrt(clamp01(mix(a[1] * a[1], b[1] * b[1], t))),
+  Math.sqrt(clamp01(mix(a[2] * a[2], b[2] * b[2], t))),
 ];
+
+function mixAngle(a: number, b: number, t: number) {
+  const delta = ((((b - a) % 360) + 540) % 360) - 180;
+  let angle = a + delta * t;
+  while (angle > 180) angle -= 360;
+  while (angle < -180) angle += 360;
+  return angle;
+}
 
 function easeInOut(t: number) {
   return t < 0.5 ? 4 * t * t * t : 1 - ((-2 * t + 2) ** 3) / 2;
@@ -46,6 +55,9 @@ export class MaterialTransition {
   }
 
   start(from: MaterialSnapshot, to: MaterialSnapshot, options: MaterialTransitionOptions = {}): Promise<void> {
+    const wasMoving = this.moving;
+    const prevVelocity = this.spring.velocity;
+    const prevFrostDelta = this.to.material.frost - this.from.material.frost;
     this.finishPending();
     this.from = { material: { ...from.material }, tint: [...from.tint] as Rgb, lightColor: [...from.lightColor] as Rgb };
     this.to = { material: { ...to.material }, tint: [...to.tint] as Rgb, lightColor: [...to.lightColor] as Rgb };
@@ -62,6 +74,11 @@ export class MaterialTransition {
     if (this.easing === "spring") {
       const stiffness = Math.max(60, Math.min(600, (320 / this.duration) ** 2 * 200));
       this.spring = new Spring(0, stiffness, Math.sqrt(stiffness) * 1.45);
+      if (wasMoving && Math.abs(prevVelocity) > 1e-4) {
+        const nextFrostDelta = this.to.material.frost - this.from.material.frost;
+        const sign = prevFrostDelta * nextFrostDelta < 0 ? -1 : 1;
+        this.spring.velocity = Math.max(-6, Math.min(6, prevVelocity * 0.65 * sign));
+      }
       this.spring.target = 1;
     }
     return new Promise<void>((resolve) => {
@@ -91,6 +108,10 @@ export class MaterialTransition {
     }
     const nextMaterial: Material = { ...(t >= 0.5 ? this.to.material : this.from.material) };
     for (const key of numericKeys) {
+      if (key === "lightAngle") {
+        nextMaterial.lightAngle = mixAngle(this.from.material.lightAngle, this.to.material.lightAngle, t);
+        continue;
+      }
       const [lo, hi] = ranges[key];
       const rawVal = mix(this.from.material[key], this.to.material[key], t);
       nextMaterial[key] = Math.min(hi, Math.max(lo, rawVal));

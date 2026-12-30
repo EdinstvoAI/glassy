@@ -268,15 +268,18 @@ test("QualityMonitor adapts down on sustained slow frames and recovers on fast f
 });
 
 test("MaterialTransition interpolates smoothly, clamps spring overshoot, and supports mid-flight retargeting", async () => {
-  const clear = { material: resolveMaterial({ frost: 0, transparency: 1, ior: 1.5, dispersionMode: "artistic" }), tint: [1, 1, 1], lightColor: [1, 1, 1] };
-  const frosted = { material: resolveMaterial({ frost: 0.8, transparency: 0.7, ior: 1.8, dispersionMode: "physical" }), tint: [0.1, 0.2, 0.3], lightColor: [0.8, 0.9, 1] };
+  const clear = { material: resolveMaterial({ frost: 0, transparency: 1, ior: 1.5, lightAngle: -170, dispersionMode: "artistic" }), tint: [1, 1, 1], lightColor: [1, 1, 1] };
+  const frosted = { material: resolveMaterial({ frost: 0.8, transparency: 0.7, ior: 1.8, lightAngle: 170, dispersionMode: "physical" }), tint: [0, 0, 0], lightColor: [0.8, 0.9, 1] };
   const tr = new MaterialTransition(clear);
   const p1 = tr.start(clear, frosted, { duration: 200, easing: "linear" });
   assert.equal(tr.moving, true);
   const mid = tr.step(0.1);
   assert.ok(Math.abs(mid.material.frost - 0.4) < 0.02);
   assert.ok(Math.abs(mid.material.transparency - 0.85) < 0.02);
-  assert.ok(Math.abs(mid.tint[0] - 0.55) < 0.02);
+  // Linear-energy RGB midpoint between 1 and 0 is sqrt(0.5) ≈ 0.707
+  assert.ok(Math.abs(mid.tint[0] - Math.SQRT1_2) < 0.02);
+  // Shortest arc from -170° to +170° passes through ±180°, not 0°
+  assert.ok(Math.abs(Math.abs(mid.material.lightAngle) - 180) < 1);
   // Interrupt mid-flight back to clear with spring easing (no snap!)
   const p2 = tr.start(mid, clear, { duration: 240, easing: "spring" });
   await p1;

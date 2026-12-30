@@ -134,8 +134,10 @@ vec3 pick(vec2 px, float lod, float clarity) {
   vec2 uv = toUv(px);
   if (uFrost <= 0.0) return textureLod(uBackdrop, uv, lod).rgb;
   vec3 frosted = texture(uFrosted, uv).rgb;
-  if (clarity <= 0.0) return frosted;
-  return mix(frosted, textureLod(uBackdrop, uv, max(lod, uFrost * 1.5)).rgb, clarity);
+  float frostFade = smoothstep(0.0, 0.035, uFrost);
+  float sharpWeight = max(clarity, 1.0 - frostFade);
+  if (sharpWeight <= 0.0001) return frosted;
+  return mix(frosted, textureLod(uBackdrop, uv, max(lod * frostFade, uFrost * 1.5 * clarity)).rgb, sharpWeight);
 }
 
 // 7-tap spectral dispersion in approximate linear energy space (sqrt(sum(c^2 * w))) for luminous prism edges without dark sRGB halos
