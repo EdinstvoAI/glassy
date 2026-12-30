@@ -106,7 +106,7 @@
 <body>
 <div class="viewport" id="viewport">
   <canvas id="canvas"></canvas>
-  <div class="drop-hint" id="status">Drag to orbit · Scroll to zoom · Drop .glb / .obj here</div>
+  <div class="drop-hint" id="status">Click model for effect · Drag to orbit · Scroll to zoom · Drop .glb / .obj</div>
 </div>
 
 <aside>
@@ -130,6 +130,36 @@
     <label style="display:flex;align-items:center;gap:6px;color:#d4d4d8;">
       <input id="autoRotate" type="checkbox" checked> Auto-rotate
     </label>
+  </div>
+
+  <div class="sec">
+    <div class="sec-title">Click Effects (2D ↔ 3D)</div>
+    <div class="row">
+      <select id="fxSelect" style="flex:1;">
+        <option value="freeze" selected>freeze (Baikal ice)</option>
+        <option value="crack">crack (3D shards)</option>
+        <option value="melt">melt (radial thaw)</option>
+        <option value="defrost">defrost (pockets)</option>
+        <option value="prism">prism (wave)</option>
+        <option value="ripple">ripple</option>
+        <option value="off">off</option>
+      </select>
+      <select id="fxMode" style="width:86px;">
+        <option value="toggle" selected>toggle</option>
+        <option value="hold">hold</option>
+        <option value="pulse">pulse</option>
+        <option value="once">once</option>
+      </select>
+    </div>
+    <label class="slider"><span>Strength</span><output id="oFxStr">0.88</output><input id="fxStr" type="range" min="0.1" max="1" step="0.05" value="0.88"></label>
+    <label class="slider"><span>Grain / Shards</span><output id="oFxGrain">0.50</output><input id="fxGrain" type="range" min="0" max="1" step="0.05" value="0.5"></label>
+    <label class="slider"><span>Wave Width</span><output id="oFxWidth">1.10</output><input id="fxWidth" type="range" min="0.3" max="2.2" step="0.1" value="1.1"></label>
+    <label class="slider"><span>RGB Spread</span><output id="oFxSpread">1.30</output><input id="fxSpread" type="range" min="0.2" max="2.4" step="0.1" value="1.3"></label>
+    <div class="row" style="align-items:center;justify-content:space-between;">
+      <label style="display:flex;align-items:center;gap:6px;color:#d4d4d8;">Color <input id="fxTint" type="color" value="#38bdf8"></label>
+      <label style="display:flex;align-items:center;gap:4px;color:#d4d4d8;"><input id="fxAuto" type="checkbox" checked> Auto</label>
+      <button id="fxClear">Clear</button>
+    </div>
   </div>
 
   <div class="sec">
@@ -203,13 +233,34 @@
   themeSelect.addEventListener("change", () => {
     const layer = getGlassTheme(themeSelect.value);
     if (!layer) return;
-    scene.setMaterial(layer);
+    scene.transitionTo(themeSelect.value, { duration: 480, easing: "spring" });
     const resolved = scene.getMaterial();
     for (const k of keys) {
       document.getElementById(k).value = String(resolved[k]);
       document.getElementById("o" + k[0].toUpperCase() + k.slice(1)).textContent = k === "thickness" ? String(Math.round(resolved[k])) : resolved[k].toFixed(2);
     }
   });
+
+  const syncFx = () => {
+    const effect = document.getElementById("fxSelect").value;
+    const mode = document.getElementById("fxMode").value;
+    const strength = Number(document.getElementById("fxStr").value);
+    const grain = Number(document.getElementById("fxGrain").value);
+    const width = Number(document.getElementById("fxWidth").value);
+    const spread = Number(document.getElementById("fxSpread").value);
+    const tint = document.getElementById("fxAuto").checked ? "auto" : document.getElementById("fxTint").value;
+    document.getElementById("oFxStr").textContent = strength.toFixed(2);
+    document.getElementById("oFxGrain").textContent = grain.toFixed(2);
+    document.getElementById("oFxWidth").textContent = width.toFixed(2);
+    document.getElementById("oFxSpread").textContent = spread.toFixed(2);
+    scene.setClickEffect({ effect, mode, strength, grain, width, spread, tint });
+  };
+  for (const id of ["fxSelect", "fxMode", "fxStr", "fxGrain", "fxWidth", "fxSpread", "fxTint", "fxAuto"]) {
+    document.getElementById(id).addEventListener("input", syncFx);
+    document.getElementById(id).addEventListener("change", syncFx);
+  }
+  document.getElementById("fxClear").addEventListener("click", () => scene.clearEffect());
+  syncFx();
 
   document.getElementById("saveThemeBtn").addEventListener("click", () => {
     const name = themeName.value.trim();
