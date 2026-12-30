@@ -29,10 +29,11 @@ export interface DrawJob {
   tint: readonly [number, number, number];
   material: Material;
   paths?: PathField;
-  diagnostic?: 0 | 1 | 2;
+  diagnostic?: 0 | 1 | 2 | 3 | 4;
+  lowQuality?: boolean;
 }
 
-const uniformNames = ["uBoxes", "uForms", "uRadii", "uTints", "uCount", "uCanvas", "uUvOrigin", "uUvPerPx", "uTexSize", "uLightDir", "uLightColor", "uLightSoftness", "uLightDiffusion", "uReflection", "uFlow", "uTint", "uTouch", "uRipple", "uViewY", "uPad", "uDpr", "uPeak", "uLensing", "uVisibility", "uLight", "uTransparency", "uThickness", "uRefraction", "uDepth", "uDispersion", "uFrost", "uSplay", "uBloom", "uGlint", "uRim", "uLift", "uShadow"] as const;
+const uniformNames = ["uBoxes", "uForms", "uRadii", "uTints", "uCount", "uCanvas", "uUvOrigin", "uUvPerPx", "uTexSize", "uLightDir", "uLightColor", "uLightSoftness", "uLightDiffusion", "uReflection", "uFlow", "uEnvLight", "uTint", "uTouch", "uRipple", "uViewY", "uPad", "uDpr", "uPeak", "uLensing", "uVisibility", "uLight", "uTransparency", "uThickness", "uRefraction", "uDepth", "uDispersion", "uFrost", "uSplay", "uBloom", "uGlint", "uRim", "uLift", "uShadow"] as const;
 const maxTextures = 32;
 const maxTextureBytes = 64 * 1024 * 1024;
 const maxTextureSide = 4096;
@@ -63,6 +64,7 @@ export class Renderer {
   private pathUniform: WebGLUniformLocation | null = null;
   private iorUniform: WebGLUniformLocation | null = null;
   private dispersionModeUniform: WebGLUniformLocation | null = null;
+  private lowQualityUniform: WebGLUniformLocation | null = null;
   private diagnosticUniform: WebGLUniformLocation | null = null;
   private pathTextures = new Map<PathField, { texture: WebGLTexture; version: number }>();
   private emptyPath!: WebGLTexture;
@@ -131,6 +133,7 @@ export class Renderer {
     this.pathUniform = gl.getUniformLocation(lens, "uPathGrid");
     this.iorUniform = gl.getUniformLocation(lens, "uIor");
     this.dispersionModeUniform = gl.getUniformLocation(lens, "uPhysicalDispersion");
+    this.lowQualityUniform = gl.getUniformLocation(lens, "uLowQuality");
     this.diagnosticUniform = gl.getUniformLocation(lens, "uDiagnostic");
     gl.activeTexture(gl.TEXTURE2);
     this.emptyPath = this.target(1, 1);
@@ -169,9 +172,10 @@ export class Renderer {
   }
 
   /** Gaussian at a size where sigma is 3 texels, so any strength costs the same 17 taps per axis. */
-  private blurred(entry: Texture, sigma: number) {
+  private blurred(entry: Texture, sigma: number, lowQuality = false) {
     const { gl } = this;
-    const key = Math.round(sigma * 4) / 4;
+    const blurLimit = lowQuality ? 512 : maxBlurSide;
+    const key = Math.round(sigma * 4) / 4 + (lowQuality ? 0.01 : 0);
     const cached = entry.blurs.get(key);
     if (cached && cached.frame === entry.frame && cached.version === entry.version) return cached.texture;
     if (cached) { entry.blurs.delete(key); entry.blurs.set(key, cached); }
@@ -181,7 +185,7 @@ export class Renderer {
       gl.deleteTexture(stale.across);
       entry.blurs.delete(oldest);
     }
-    const scale = Math.min(1, 3 / Math.max(key, 0.25), maxBlurSide / Math.max(entry.width, entry.height, 1));
+    const scale = Math.min(1, 3 / Math.max(Math.round(sigma * 4) / 4, 0.25), blurLimit / Math.max(entry.width, entry.height, 1));
     const width = Math.max(4, Math.ceil(entry.width * scale));
     const height = Math.max(4, Math.ceil(entry.height * scale));
     const resized = !cached || cached.width !== width || cached.height !== height;
@@ -377,7 +381,7 @@ export class Renderer {
     if (m.frost > 0) {
       const texels = Math.max(job.uvPerPixel[0] * texture.width, job.uvPerPixel[1] * texture.height);
       const sigma = (m.frost * m.frost * 18 + m.frost * 4) * job.dpr * texels;
-      const frosted = this.blurred(texture, sigma);
+      const frosted = this.blurred(texture, sigma, job.lowQuality);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, frosted);
       gl.activeTexture(gl.TEXTURE0);
@@ -414,11 +418,13 @@ export class Renderer {
     this.set1f(u.uLightDiffusion, m.lightDiffusion);
     this.set1f(u.uReflection, m.reflection);
     this.set1f(u.uFlow, m.dynamicRefraction);
+    this.set1f(u.uEnvLight, m.envLight);
     this.set1f(u.uTransparency, m.transparency);
     this.set1f(u.uThickness, m.thickness);
     this.set1f(this.strokeUniform, m.strokeThickness);
     this.set1f(this.iorUniform, m.ior);
     this.set1i(this.dispersionModeUniform, m.dispersionMode === "physical" ? 1 : 0);
+    this.set1i(this.lowQualityUniform, job.lowQuality ? 1 : 0);
     this.set1i(this.diagnosticUniform, job.diagnostic ?? 0);
     this.set1f(u.uRefraction, m.refraction);
     this.set1f(u.uDepth, m.depth);

@@ -12,7 +12,7 @@ export async function checkMotion(check, wait) {
   const frames = [];
   const draw = renderer.draw;
   renderer.draw = function (job) {
-    if (job.target.canvas === lensCanvas) frames.push({ lensing: job.lensing, visibility: job.visibility, halfWidth: job.boxes[2], ripple: job.ripple?.[3] ?? 0, touch: job.touch[2] });
+    if (job.target.canvas === lensCanvas) frames.push({ lensing: job.lensing, visibility: job.visibility, halfWidth: job.boxes[2], ripple: job.ripple?.[3] ?? 0, touch: job.touch[2], frost: job.material.frost });
     return draw.call(this, job);
   };
   const settle = async promise => Promise.race([promise.then(() => true), wait(2500).then(() => false)]);
@@ -63,6 +63,18 @@ export async function checkMotion(check, wait) {
     const afterRipple = frames.length;
     await wait(150);
     check("ripple settles back to idle", afterRipple === frames.length);
+
+    // #40 material-to-material transitions (frosted -> clear with interruption)
+    frames.length = 0;
+    const toFrosted = lens.transitionTo({ frost: 0.72, transparency: 0.8, tint: "#1e293b" }, { duration: 220, easing: "ease" });
+    await wait(70);
+    const midBack = lens.transitionTo("clear", { duration: 200, easing: "spring" });
+    check("interrupted material transitions both resolve", await settle(Promise.all([toFrosted, midBack])));
+    check("transition to clear reaches frost=0 and clears transitioning state", !lens.hasAttribute("data-glass-transitioning") && frames.at(-1)?.frost === 0);
+    if (!reduced) check("material transition produces intermediate frost values", frames.some(f => f.frost > 0.05 && f.frost < 0.7));
+    const afterTransition = frames.length;
+    await wait(150);
+    check("settled material transition stops drawing", afterTransition === frames.length);
 
     const pending = lens.hide();
     lens.remove();

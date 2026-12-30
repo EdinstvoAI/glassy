@@ -6,7 +6,7 @@ export async function checkAdaptation(check, wait) {
   const paint = color => { context.fillStyle = color; context.fillRect(0, 0, 64, 64); };
   paint("white");
   const glass = document.createElement("edinstvo-glass");
-  glass.style.cssText = "position:fixed;left:20px;top:200px;width:160px;height:90px";
+  glass.style.cssText = "position:fixed;left:260px;top:20px;width:160px;height:90px";
   glass.source = source;
   glass.setAttribute("adaptation-duration", "0");
   glass.textContent = "Adaptive glass";
@@ -64,6 +64,26 @@ export async function checkAdaptation(check, wait) {
       await wait(180);
       const effDark = JSON.parse(themed.dataset.glassEffective || "{}");
       check("root class toggle reactively updates --glass-frost", Math.abs(effDark.frost - 0.42) < 0.01);
+      themed.setAttribute("quality", "low");
+      await wait(120);
+      check("quality='low' sets data-glass-quality='low'", themed.dataset.glassQuality === "low");
+      themed.setAttribute("quality", "high");
+      await wait(120);
+      check("quality='high' sets data-glass-quality='high'", themed.dataset.glassQuality === "high");
+      themed.setAttribute("debug", "bevel");
+      await wait(100);
+      const info = themed.inspect();
+      check("inspect() reports engine, backdrop, debug mode and skipped effects", info.engine === "webgl" && info.ready && info.debug === "bevel" && info.backdrop !== null && Array.isArray(info.skippedEffects) && info.materialSources.frost === "css");
+      themed.style.overflow = "hidden";
+      const conflictInfo = themed.inspect();
+      check("inspect() detects visual CSS overflow:hidden conflict", conflictInfo.issues.some(i => i.includes("overflow")));
+      themed.style.overflow = "";
+      themed.removeAttribute("debug");
+      const { enableGlassDebugger } = await import("/dist/debug.js");
+      const dbg = enableGlassDebugger({ target: themed });
+      check("enableGlassDebugger mounts HUD isolated with data-engine='debug'", Boolean(document.querySelector('[data-engine="debug"]')));
+      dbg.destroy();
+      check("debugger destroy() removes HUD cleanly", !document.querySelector('[data-engine="debug"]'));
     } finally {
       document.documentElement.classList.remove("test-dark-theme");
       styleEl.remove();

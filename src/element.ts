@@ -1,7 +1,9 @@
 import type { GlassSource } from "./backdrop.js";
 import { motionKeys } from "./interaction.js";
 import { type MaterialLayer, kebab, materialPresets, numericKeys, readValue, stackLayers } from "./material.js";
-import { GlassSurface, placeCanvas, readMotion } from "./surface.js";
+import type { MaterialTransitionOptions } from "./material-transition.js";
+import { parseQuality } from "./quality.js";
+import { GlassSurface, parseDebugMode, placeCanvas, readMotion } from "./surface.js";
 import { readGeometry, resolveGeometry, type GeometryLayer } from "./geometry.js";
 
 const Base = (globalThis.HTMLElement ?? class {}) as typeof HTMLElement;
@@ -74,7 +76,7 @@ const css = `
 const materialAttributes = new Map(numericKeys.map((key) => [kebab(key), key]));
 
 export class EdinstvoGlass extends Base {
-  static observedAttributes = ["source", "live", "material", "tint", "light-color", "adaptation", "foreground", "dispersion-mode", "shape", "curvature", "path", "view-box", "fill-rule", "appear", "layer", "tempo", ...motionKeys, ...materialAttributes.keys()];
+  static observedAttributes = ["source", "live", "material", "quality", "debug", "tint", "light-color", "adaptation", "foreground", "dispersion-mode", "shape", "curvature", "path", "view-box", "fill-rule", "appear", "layer", "tempo", ...motionKeys, ...materialAttributes.keys()];
 
   protected surface: GlassSurface;
   private group: EdinstvoGlassGroup | null = null;
@@ -154,6 +156,17 @@ export class EdinstvoGlass extends Base {
     return this.surface.hide();
   }
 
+  transitionTo(target: "regular" | "clear" | MaterialLayer, options?: MaterialTransitionOptions) {
+    const layer = typeof target === "string" ? materialPresets[target] : target;
+    const next = stackLayers(this.composeMaterial(), layer);
+    this.materialValue = next;
+    return this.surface.transitionMaterial(next, options);
+  }
+
+  inspect() {
+    return this.surface.inspect();
+  }
+
   attributeChangedCallback() {
     if (this.ready) this.place();
   }
@@ -198,6 +211,8 @@ export class EdinstvoGlass extends Base {
       source: this.source,
       live: live === null ? undefined : live !== "false",
       appear: this.hasAttribute("appear"),
+      quality: parseQuality(this.getAttribute("quality")),
+      debug: parseDebugMode(this.getAttribute("debug")),
     });
   }
 

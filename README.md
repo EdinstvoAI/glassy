@@ -21,7 +21,7 @@ Run these commands from the example directory, then open [localhost:8000](http:/
 
 ```bash
 npm init -y
-npm install --save-exact @edinstvo/glass@1.2.2
+npm install --save-exact @edinstvo/glass@1.2.3
 python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
@@ -31,7 +31,7 @@ Start in a second clean directory with the same `index.html`. Remove the `<scrip
 
 ```bash
 npm init -y
-npm install --save-exact @edinstvo/glass@1.2.2
+npm install --save-exact @edinstvo/glass@1.2.3
 npm install --save-dev --save-exact vite@6.4.5
 npx vite --host 127.0.0.1
 ```
@@ -46,7 +46,32 @@ See [docs/recipes.md](docs/recipes.md) for copy-paste UI patterns (travelling le
 
 - `@edinstvo/glass` - `attachGlass`, the element classes, defaults and ranges of every setting.
 - `@edinstvo/glass/define` - Registers `edinstvo-glass` and `edinstvo-glass-group`.
+- `@edinstvo/glass/react` - SSR-safe React / Next.js `<Glass>` and `<GlassGroup>` components with full TypeScript props (`react >= 18` optional peer).
+- `@edinstvo/glass/debug` - Opt-in floating Optical Debugger HUD (`enableGlassDebugger()`) for inspecting render stages, effective materials, skipped effects, and diagnostics without bloating production bundles.
 - `@edinstvo/glass/glass.css` - Base materials on `backdrop-filter`, for pages without JavaScript or a GPU.
+
+## React & Next.js
+
+```tsx
+import { Glass, GlassGroup } from "@edinstvo/glass/react";
+
+export function Hero() {
+  return (
+    <GlassGroup merge={24} material="regular">
+      <Glass ripple quality="auto" style={{ padding: "14px 24px" }}>
+        Liquid Glass
+      </Glass>
+    </GlassGroup>
+  );
+}
+```
+
+## Adaptive quality (`quality`), `env-light`, `transitionTo`, and Optical Debugger
+
+- **`quality="auto" | "low" | "high"`**: defaults to `"auto"`, stepping down to `"low"` (DPR cap `1`, 3-tap dispersion, `512px` blur cap, `data-glass-quality="low"`) on sustained heavy frames and recovering automatically. Override per element (`quality`, `--glass-quality`) or globally via `setGlassQuality("low")`.
+- **`env-light="0..1"`**: per-pixel environment-aware rim lighting that catches the color of nearby bright elements along the bevel and outer edge with soft inward color scatter.
+- **`glass.transitionTo(target, { duration, easing })`**: smoothly transitions a single glass element between `"clear"`, `"regular"`, or any custom `MaterialLayer` using `"ease"`, `"linear"`, or `"spring"` with seamless mid-flight interruption.
+- **Optical Debugger**: set `debug="normals" | "displacement" | "bevel" | "fresnel"` or call `glass.inspect()`, or import `enableGlassDebugger` from `@edinstvo/glass/debug` for a floating HUD overlay.
 
 ## Regular and Clear
 

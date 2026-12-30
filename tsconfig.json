@@ -5,6 +5,9 @@
     "moduleResolution": "bundler",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": [],
+    "paths": {
+      "react": ["./types/react-peer.d.ts"]
+    },
     "rootDir": "src",
     "outDir": "dist",
     "declaration": true,

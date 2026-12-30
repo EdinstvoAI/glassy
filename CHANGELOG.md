@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.3
+
+- Add official zero-dependency, SSR-safe React / Next.js adapter at `@edinstvo/glass/react` (`<Glass>` and `<GlassGroup>` with `forwardRef`, full TypeScript props, and automatic DOM property syncing for `source`, `material`, and `geometry`).
+- Add adaptive performance scaling (`quality="auto" | "low" | "high"`, `--glass-quality`, and `setGlassQuality()` / `getGlassQuality()`): tracks active frame work times and smoothly steps down to `low` (DPR cap `1`, 3-tap dispersion, `512px` blur cap, `data-glass-quality="low"`) on sustained heavy frames, recovering automatically when frames stay fast.
+- Add coordinated material-to-material transitions via `glass.transitionTo(target, { duration, easing })` and `surface.transitionTo(...)` (`"ease" | "linear" | "spring"`, seamless `frost="0"` crossfade, linear-energy RGB mixing, shortest-arc `lightAngle`, mid-flight retargeting with preserved spring momentum, and `data-glass-transitioning`).
+- Add environment-aware rim lighting (`env-light` / `envLight` `0–1`, `--glass-env-light`) that samples nearby bright/colored backdrop elements per pixel from `uBackdrop` mipmaps to tint the glass bevel, outer hairline, and soft internal edge scatter with zero CPU readbacks.
+- Add two-tier Optical Debugger: zero-overhead core `debug="off" | "normals" | "displacement" | "bevel" | "fresnel"` + `glass.inspect()`, plus an opt-in floating HUD overlay at `@edinstvo/glass/debug` (`enableGlassDebugger()`).
+- Fix multi-surface async backdrop image / inline SVG loading in `src/capture.ts` and spurious `BackdropAnalyzer` timer on animated `<canvas>` backdrops.
+
 ## 1.2.2
 
 - Update `README.md`, `SKILL.md`, and `docs/recipes.md` for `1.2.1` features: `material="regular" | "clear"` (`--glass-material`), reactive `--glass-*` custom properties, `ripple`, `data-glass-tone` / `--glass-ink`, updated `adaptation-duration` defaults (`500ms`, range `0–2000ms`), and `EdinstvoAI/glassy` repository links.

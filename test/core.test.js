@@ -8,6 +8,8 @@ import { resolveGeometry } from "../dist/geometry.js";
 import { distanceTransform } from "../dist/distance-field.js";
 import { AdaptiveTransition } from "../dist/adaptive-transition.js";
 import { parseConicGradient, parseLinearGradient, parseRadialGradient, rectsOverlap, resolveRadii, splitTopLevel } from "../dist/capture.js";
+import { QualityMonitor, getGlassQuality, resolveQuality, setGlassQuality } from "../dist/quality.js";
+import { MaterialTransition } from "../dist/material-transition.js";
 
 test("later layers win and values stay in range", () => {
   const material = resolveMaterial(defaults, { frost: 4, refraction: -1, depth: Number.NaN });
@@ -180,6 +182,9 @@ test("light values read words and percents", () => {
 test("new effects stay off by default", () => {
   assert.equal(defaults.reflection, 0);
   assert.equal(defaults.dynamicRefraction, 0);
+  assert.equal(defaults.envLight, 0);
+  assert.deepEqual(ranges.envLight, [0, 1]);
+  assert.equal(resolveMaterial({ envLight: 2 }).envLight, 1);
 });
 
 test("analytical springs are frame-rate independent and respect tempo", () => {
@@ -239,4 +244,62 @@ test("frost=0 stays sharp in full adaptation, smooth adaptation avoids abrupt ju
   assert.equal(ranges.adaptationDuration[1], 2000);
   assert.equal(motionDefaults.ripple, 0);
   assert.equal(resolveMotion({ ripple: 2 }).ripple, 1);
+});
+
+test("QualityMonitor adapts down on sustained slow frames and recovers on fast frames", () => {
+  const monitor = new QualityMonitor();
+  assert.equal(monitor.tier, "high");
+  // Ignores outlier spikes (> 250ms)
+  assert.equal(monitor.sample(500), false);
+  assert.equal(monitor.tier, "high");
+  // 19 slow work frames (> 12ms) stay high, 20th steps down to low
+  for (let i = 0; i < 19; i++) assert.equal(monitor.sample(16), false);
+  assert.equal(monitor.sample(16), true);
+  assert.equal(monitor.tier, "low");
+  // 60 fast work frames (< 5ms) recover back to high
+  for (let i = 0; i < 59; i++) assert.equal(monitor.sample(3), false);
+  assert.equal(monitor.sample(3), true);
+  assert.equal(monitor.tier, "high");
+  assert.equal(resolveQuality("low", "high"), "low");
+  assert.equal(resolveQuality("high", "low"), "high");
+  assert.equal(resolveQuality("auto", "low"), "low");
+  setGlassQuality("low");
+  assert.equal(getGlassQuality(), "low");
+  assert.equal(resolveQuality(undefined, "high"), "low");
+  setGlassQuality("auto");
+  assert.equal(getGlassQuality(), "auto");
+});
+
+test("MaterialTransition interpolates smoothly, clamps spring overshoot, and supports mid-flight retargeting", async () => {
+  const clear = { material: resolveMaterial({ frost: 0, transparency: 1, ior: 1.5, lightAngle: -170, dispersionMode: "artistic" }), tint: [1, 1, 1], lightColor: [1, 1, 1] };
+  const frosted = { material: resolveMaterial({ frost: 0.8, transparency: 0.7, ior: 1.8, lightAngle: 170, dispersionMode: "physical" }), tint: [0, 0, 0], lightColor: [0.8, 0.9, 1] };
+  const tr = new MaterialTransition(clear);
+  const p1 = tr.start(clear, frosted, { duration: 200, easing: "linear" });
+  assert.equal(tr.moving, true);
+  const mid = tr.step(0.1);
+  assert.ok(Math.abs(mid.material.frost - 0.4) < 0.02);
+  assert.ok(Math.abs(mid.material.transparency - 0.85) < 0.02);
+  // Linear-energy RGB midpoint between 1 and 0 is sqrt(0.5) ≈ 0.707
+  assert.ok(Math.abs(mid.tint[0] - Math.SQRT1_2) < 0.02);
+  // Shortest arc from -170° to +170° passes through ±180°, not 0°
+  assert.ok(Math.abs(Math.abs(mid.material.lightAngle) - 180) < 1);
+  // Interrupt mid-flight back to clear with spring easing (no snap!)
+  const p2 = tr.start(mid, clear, { duration: 240, easing: "spring" });
+  await p1;
+  assert.ok(Math.abs(tr.value.material.frost - mid.material.frost) < 1e-6);
+  for (let i = 0; i < 120 && tr.moving; i++) {
+    const s = tr.step(1 / 60);
+    assert.ok(s.material.frost >= 0 && s.material.frost <= 1);
+    assert.ok(s.material.ior >= 1 && s.material.ior <= 2.4);
+  }
+  await p2;
+  assert.equal(tr.moving, false);
+  assert.equal(tr.value.material.frost, 0);
+});
+
+test("optical debugger module imports cleanly outside a browser", async () => {
+  const { enableGlassDebugger } = await import("../dist/debug.js");
+  const handle = enableGlassDebugger();
+  handle.select(null);
+  handle.destroy();
 });

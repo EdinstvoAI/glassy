@@ -18,13 +18,14 @@ uniform vec4 uTints[MAX_SHAPES];
 uniform vec2 uPathGrid;
 uniform float uIor;
 uniform bool uPhysicalDispersion;
+uniform bool uLowQuality;
 uniform int uDiagnostic;
 uniform int uCount;
 uniform vec2 uCanvas, uUvOrigin, uUvPerPx, uTexSize, uLightDir;
 uniform vec3 uTint, uTouch, uLightColor;
 uniform vec4 uRipple;
 uniform float uStrokeThickness, uShadow;
-uniform float uViewY, uPad, uDpr, uPeak, uLensing, uVisibility, uLight, uTransparency, uThickness, uRefraction, uDepth, uDispersion, uFrost, uSplay, uBloom, uGlint, uRim, uLift, uLightSoftness, uLightDiffusion, uReflection, uFlow;
+uniform float uViewY, uPad, uDpr, uPeak, uLensing, uVisibility, uLight, uTransparency, uThickness, uRefraction, uDepth, uDispersion, uFrost, uSplay, uBloom, uGlint, uRim, uLift, uLightSoftness, uLightDiffusion, uReflection, uFlow, uEnvLight;
 out vec4 outColor;
 
 float cornerFor(vec2 p, vec4 r) {
@@ -133,14 +134,16 @@ vec3 pick(vec2 px, float lod, float clarity) {
   vec2 uv = toUv(px);
   if (uFrost <= 0.0) return textureLod(uBackdrop, uv, lod).rgb;
   vec3 frosted = texture(uFrosted, uv).rgb;
-  if (clarity <= 0.0) return frosted;
-  return mix(frosted, textureLod(uBackdrop, uv, max(lod, uFrost * 1.5)).rgb, clarity);
+  float frostFade = smoothstep(0.0, 0.035, uFrost);
+  float sharpWeight = max(clarity, 1.0 - frostFade);
+  if (sharpWeight <= 0.0001) return frosted;
+  return mix(frosted, textureLod(uBackdrop, uv, max(lod * frostFade, uFrost * 1.5 * clarity)).rgb, sharpWeight);
 }
 
 // 7-tap spectral dispersion in approximate linear energy space (sqrt(sum(c^2 * w))) for luminous prism edges without dark sRGB halos
 vec3 spectralSample(vec2 redAt, vec2 blueAt, float squeeze, float clarity) {
   float spreadPx = length(blueAt - redAt);
-  if (spreadPx < 0.2) {
+  if (uLowQuality || spreadPx < 0.2) {
     vec2 mid = (redAt + blueAt) * 0.5;
     return vec3(pick(redAt, squeeze, clarity).r, pick(mid, squeeze, clarity).g, pick(blueAt, squeeze, clarity).b);
   }
@@ -203,7 +206,7 @@ void main() {
   float touch = exp(-dot(fromTouch, fromTouch) / (reach * reach)) * uTouch.z;
 
   // Fast path for flat interior pixels (f.y >= band): n = (0,0,1), skips 4x field() finite differences, 7-tap dispersion, Fresnel & reflections
-  if (s <= 0.0001 && uFlow <= 0.0 && uRipple.w <= 0.001 && uDiagnostic == 0) {
+  if (s <= 0.0001 && uFlow <= 0.0 && uRipple.w <= 0.001 && uEnvLight <= 0.001 && uDiagnostic == 0) {
     vec2 shift = radialMag - fromTouch * touch * 0.12;
     vec2 at = px + shift;
     // Never call dFdx/dFdy inside non-uniform control flow (causes 2x2 quad-boundary seams!)
@@ -283,6 +286,11 @@ void main() {
   }
   if (uDiagnostic == 1) { outColor = vec4((n * 0.5 + 0.5) * mask, mask); return; }
   if (uDiagnostic == 2) { outColor = vec4(vec3(shift / max(uThickness * uDpr, 1.0) * 0.5 + 0.5, 0.5) * mask, mask); return; }
+  if (uDiagnostic == 3) {
+    float edgeRing = smoothstep(-2.0 * uDpr, 0.0, d);
+    outColor = vec4(vec3(s, clamp(f.y / max(band, 1.0), 0.0, 1.0), edgeRing) * mask, mask);
+    return;
+  }
 
   vec2 at = px + shift;
   float squeeze = uFrost <= 0.0 ? 0.0 : max(log2(max(texels, 1.0)), 0.35 * bevelCurve);
@@ -333,6 +341,10 @@ void main() {
   // Symmetric directional specular along light axis (|dot(g, uLightDir)|^3) for crisp studio rim
   float axisSpec = pow(abs(toward), 3.0);
   float dualRim = pow(max(toward, 0.0), 2.2) + pow(max(-toward, 0.0), 2.8) * 0.55;
+  if (uDiagnostic == 4) {
+    outColor = vec4(clamp(vec3(fresnelRim * 1.4, axisSpec, dualRim * 0.65), 0.0, 1.0) * mask, mask);
+    return;
+  }
 
   // Whisper-soft 18px shoulder shade (1.9%) for subtle physical depth without muddy rings
   float shoulderShade = smoothstep(18.0 * uDpr, 0.0, f.y) * 0.019 * (1.0 - axisSpec) * uLight * uLensing;
@@ -350,8 +362,22 @@ void main() {
   );
   col = screenBlend(col, specLight);
 
-  // Ambient rim color spill from outside surroundings along the outward normal
-  if (uLight > 0.0 && s > 0.15) {
+  // Ambient rim color spill & environment-aware edge-catching light from nearby bright/colored surroundings
+  vec3 envCatch = vec3(0.0);
+  if (uEnvLight > 0.001) {
+    vec3 nearOut = textureLod(uBackdrop, toUv(px + g * (12.0 * uDpr)), haloLod * 0.42).rgb;
+    vec3 farOut = textureLod(uBackdrop, toUv(px + g * (30.0 * uDpr)), haloLod * 0.85).rgb;
+    vec3 envRaw = max(nearOut, farOut * 0.92);
+    envRaw = mix(envRaw, max(envRaw, halo), 0.35);
+    float envLuma = dot(envRaw, vec3(0.2126, 0.7152, 0.0722));
+    envCatch = clamp(mix(vec3(envLuma), envRaw, 1.45), 0.0, 1.0);
+    // Soft luminous color bleed inward from bright nearby elements (e.g. colored art/badges behind the edge)
+    float scatterBand = smoothstep(42.0 * uDpr, 0.0, f.y);
+    col = screenBlend(col, envCatch * scatterBand * 0.28 * uEnvLight * uLensing);
+    // Vivid rim & bevel edge-catch tinted by the local environment color
+    float rimCatch = (bevelBand * 0.52 + sheenBand * 0.30) * uEnvLight * edgeLight;
+    col = screenBlend(col, envCatch * rimCatch);
+  } else if (uLight > 0.0 && s > 0.15) {
     vec3 outside = textureLod(uBackdrop, toUv(px + g * (10.0 * uDpr)), haloLod * 0.5).rgb;
     float spillWeight = smoothstep(0.2, 0.95, s) * 0.12 * uLight * uLensing;
     col = screenBlend(col, outside * spillWeight);
@@ -377,11 +403,16 @@ void main() {
     col = mix(col, mirrored, clamp(envStrength * fresnel, 0.0, 0.85));
   }
 
-  // Luma-adaptive anti-aliased outer hairline (directional specular rim without a uniform border frame)
+  // Luma-adaptive anti-aliased outer hairline (directional specular rim + optional environment color catch)
   float stroke = max(uStrokeThickness * uDpr, 0.001);
   float line = smoothstep(-1.15 * stroke, -0.15 * stroke, d) * step(0.001, uStrokeThickness);
   float adaptiveHairline = min((uRim * 0.42) / max(luma, 0.45), 0.72);
-  col = screenBlend(col, edgeLight * uLightColor * line * adaptiveHairline * (0.06 + 0.94 * dualRim));
+  vec3 hairlineColor = uEnvLight > 0.001 ? mix(uLightColor, max(envCatch, uLightColor * 0.25), clamp(uEnvLight * 0.85, 0.0, 0.85)) : uLightColor;
+  float hairlineBoost = uEnvLight > 0.001 ? (0.18 + 0.82 * dualRim) : (0.06 + 0.94 * dualRim);
+  col = screenBlend(col, edgeLight * hairlineColor * line * adaptiveHairline * hairlineBoost);
+  if (uEnvLight > 0.001) {
+    col = screenBlend(col, edgeLight * envCatch * line * 0.58 * uEnvLight);
+  }
 
   // Luminance-preserving internal press/touch glow (illuminates glass from within instead of washing out colors)
   float glowLift = clamp(touch * 0.65 + shapeMat.a * 0.35, 0.0, 1.2);
