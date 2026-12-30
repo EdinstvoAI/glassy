@@ -20,8 +20,8 @@ export function parseReactiveSource(value: string | null | undefined): ReactiveS
   return "off";
 }
 
-export function readReactiveConfig(element: HTMLElement): ReactiveConfig {
-  const cs = getComputedStyle(element);
+export function readReactiveConfig(element: HTMLElement, style?: CSSStyleDeclaration): ReactiveConfig {
+  const cs = style ?? getComputedStyle(element);
   const rawSource = element.getAttribute("reactive") ?? (cs.getPropertyValue("--glass-reactive").trim() || undefined);
   const rawStrength = element.getAttribute("reactive-strength") ?? (cs.getPropertyValue("--glass-reactive-strength").trim() || undefined);
   const parsed = rawStrength !== undefined ? parseFloat(rawStrength) : NaN;

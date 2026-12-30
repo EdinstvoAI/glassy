@@ -1,11 +1,12 @@
 import type { GlassSource } from "./backdrop.js";
 import type { ClickEffectKind } from "./effects.js";
 import { motionKeys } from "./interaction.js";
-import { type MaterialLayer, kebab, materialPresets, numericKeys, readValue, stackLayers } from "./material.js";
+import { type MaterialLayer, kebab, numericKeys, readValue, stackLayers } from "./material.js";
 import type { MaterialTransitionOptions } from "./material-transition.js";
 import { parseQuality } from "./quality.js";
 import type { OpticsBinding } from "./reactive.js";
 import { GlassSurface, parseDebugMode, placeCanvas, readMotion } from "./surface.js";
+import { getGlassTheme } from "./themes.js";
 import { readGeometry, resolveGeometry, type GeometryLayer } from "./geometry.js";
 
 const Base = (globalThis.HTMLElement ?? class {}) as typeof HTMLElement;
@@ -78,7 +79,7 @@ const css = `
 const materialAttributes = new Map(numericKeys.map((key) => [kebab(key), key]));
 
 export class EdinstvoGlass extends Base {
-  static observedAttributes = ["source", "live", "material", "quality", "debug", "click-effect", "click-mode", "effect-strength", "effect-duration", "effect-grain", "effect-width", "effect-spread", "effect-tint", "freeze", "freeze-frost", "freeze-duration", "freeze-grain", "freeze-tint", "reactive", "reactive-strength", "tint", "light-color", "adaptation", "foreground", "dispersion-mode", "shape", "curvature", "path", "view-box", "fill-rule", "appear", "layer", "tempo", ...motionKeys, ...materialAttributes.keys()];
+  static observedAttributes = ["source", "live", "material", "theme", "quality", "debug", "click-effect", "click-mode", "effect-strength", "effect-duration", "effect-grain", "effect-width", "effect-spread", "effect-tint", "freeze", "freeze-frost", "freeze-duration", "freeze-grain", "freeze-tint", "reactive", "reactive-strength", "tint", "light-color", "adaptation", "foreground", "dispersion-mode", "shape", "curvature", "path", "view-box", "fill-rule", "appear", "layer", "tempo", ...motionKeys, ...materialAttributes.keys()];
 
   protected surface: GlassSurface;
   private group: EdinstvoGlassGroup | null = null;
@@ -158,8 +159,8 @@ export class EdinstvoGlass extends Base {
     return this.surface.hide();
   }
 
-  transitionTo(target: "regular" | "clear" | MaterialLayer, options?: MaterialTransitionOptions) {
-    const layer = typeof target === "string" ? materialPresets[target] : target;
+  transitionTo(target: string | MaterialLayer, options?: MaterialTransitionOptions) {
+    const layer = typeof target === "string" ? getGlassTheme(target) : target;
     const next = stackLayers(this.composeMaterial(), layer);
     this.materialValue = next;
     return this.surface.transitionMaterial(next, options);
@@ -260,9 +261,14 @@ export class EdinstvoGlass extends Base {
       const value = this.getAttribute(kebab(key));
       if (value) overrides[key] = value;
     }
-    const presetName = this.getAttribute("material");
-    const preset = presetName === "regular" || presetName === "clear" ? materialPresets[presetName] : undefined;
-    return stackLayers(this.parentGroup?.composeMaterial(), preset, this.material, overrides);
+    const themeName = this.getAttribute("theme") ?? this.getAttribute("material");
+    const preset = getGlassTheme(themeName);
+    const defaultTagLayer = this.defaultMaterialLayer;
+    return stackLayers(defaultTagLayer, this.parentGroup?.composeMaterial(), preset, this.material, overrides);
+  }
+
+  protected get defaultMaterialLayer(): MaterialLayer | undefined {
+    return undefined;
   }
 }
 
@@ -296,7 +302,21 @@ export class EdinstvoGlassGroup extends EdinstvoGlass {
   }
 }
 
-export function defineGlass(tag = "edinstvo-glass") {
-  if (!customElements.get(`${tag}-group`)) customElements.define(`${tag}-group`, class extends EdinstvoGlassGroup {});
-  if (!customElements.get(tag)) customElements.define(tag, class extends EdinstvoGlass {});
+export interface DefineGlassOptions {
+  theme?: string;
+  material?: MaterialLayer;
+}
+
+export function defineGlass(tag = "edinstvo-glass", options?: DefineGlassOptions) {
+  const resolveDefault = () => stackLayers(getGlassTheme(options?.theme), options?.material);
+  if (!customElements.get(`${tag}-group`)) {
+    customElements.define(`${tag}-group`, class extends EdinstvoGlassGroup {
+      protected get defaultMaterialLayer() { return resolveDefault(); }
+    });
+  }
+  if (!customElements.get(tag)) {
+    customElements.define(tag, class extends EdinstvoGlass {
+      protected get defaultMaterialLayer() { return resolveDefault(); }
+    });
+  }
 }

@@ -25,7 +25,8 @@ export interface GlassProps {
   style?: CSSProperties;
   id?: string;
   source?: GlassSource;
-  material?: GlassPresetName | MaterialLayer;
+  material?: string | MaterialLayer;
+  theme?: string;
   geometry?: GeometryLayer;
   quality?: GlassQuality;
   tempo?: MotionTempo;
@@ -153,7 +154,7 @@ function mapProps(props: GlassProps) {
 function useGlassElement<T extends EdinstvoGlass>(
   ref: Ref<T> | undefined,
   source: GlassSource | undefined,
-  material: GlassPresetName | MaterialLayer | undefined,
+  material: string | MaterialLayer | undefined,
   geometry: GeometryLayer | undefined,
 ) {
   const innerRef = useRef<T | null>(null);

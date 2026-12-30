@@ -7,11 +7,12 @@ import { ClickEffectController, type ClickEffectConfig, type ClickEffectKind, re
 import { cornerRadius, lightVector, softPeak, uvTransform, readGeometry, shapeCodes, type GeometryLayer } from "./geometry.js";
 import { GeometryAtlas } from "./distance-field.js";
 import { type Motion, type MotionTempo, Shape, type ShapeBox, Spring, motionKeys, resolveMotion, still } from "./interaction.js";
-import { type Material, type MaterialLayer, type SceneLight, kebab, materialPresets, numericKeys, readValue, resolveMaterial, sceneLayer, stackLayers } from "./material.js";
+import { type Material, type MaterialLayer, type SceneLight, kebab, numericKeys, readValue, resolveMaterial, sceneLayer, stackLayers } from "./material.js";
 import { MaterialTransition, type MaterialTransitionOptions } from "./material-transition.js";
 import { type GlassQuality, QualityMonitor, type ResolvedQuality, onGlassQualityChange, parseQuality, resolveQuality } from "./quality.js";
 import { type OpticsBinding, ReactiveOpticsController, readReactiveConfig } from "./reactive.js";
 import { Renderer, maxShapes } from "./renderer.js";
+import { getGlassTheme, getGlobalGlassThemeLayer, onGlassThemeChange } from "./themes.js";
 
 export type DebugMode = "off" | "normals" | "displacement" | "bevel" | "fresnel";
 
@@ -83,6 +84,10 @@ export function setSceneLight(light: SceneLight | null) {
 let pending = 0;
 let lastTick = 0;
 let listening = false;
+let mqReducedMotion: MediaQueryList | null = null;
+let mqMoreContrast: MediaQueryList | null = null;
+let mqReducedTransparency: MediaQueryList | null = null;
+let mqForcedColors: MediaQueryList | null = null;
 const qualityMonitor = new QualityMonitor();
 
 function wake() {
@@ -96,6 +101,8 @@ function tick(now: number) {
   lastTick = now;
   const workStart = performance.now();
   Renderer.shared?.nextFrame();
+  // Batch all DOM geometry reads before any canvas/style writes to eliminate layout thrashing
+  for (const surface of surfaces) surface.measure();
   let again = false;
   for (const surface of surfaces) again = surface.update(dt) || again;
   if (again && qualityMonitor.sample(performance.now() - workStart)) {
@@ -104,12 +111,12 @@ function tick(now: number) {
   if (again) wake();
 }
 
-export function readMotion(element: HTMLElement) {
-  const style = getComputedStyle(element);
+export function readMotion(element: HTMLElement, style?: CSSStyleDeclaration) {
+  const cs = style ?? getComputedStyle(element);
   const motion: Partial<Motion> = {};
   for (const key of motionKeys) {
     const attr = element.getAttribute(key);
-    const raw = attr !== null ? (attr === "" && key === "ripple" ? "1" : attr) : style.getPropertyValue(`--glass-${key}`).trim();
+    const raw = attr !== null ? (attr === "" && key === "ripple" ? "1" : attr) : cs.getPropertyValue(`--glass-${key}`).trim();
     if (raw) motion[key] = parseFloat(raw);
   }
   return motion;
@@ -148,11 +155,16 @@ function listen() {
   addEventListener("scroll", onScroll, { capture: true, passive: true });
   addEventListener("resize", nudgeAll, { passive: true });
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", restyleAll);
-  for (const query of ["(prefers-reduced-motion: reduce)", "(prefers-contrast: more)", "(prefers-reduced-transparency: reduce)", "(forced-colors: active)"]) matchMedia(query).addEventListener("change", restyleAll);
+  mqReducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  mqMoreContrast = matchMedia("(prefers-contrast: more)");
+  mqReducedTransparency = matchMedia("(prefers-reduced-transparency: reduce)");
+  mqForcedColors = matchMedia("(forced-colors: active)");
+  for (const mq of [mqReducedMotion, mqMoreContrast, mqReducedTransparency, mqForcedColors]) mq.addEventListener("change", restyleAll);
   const themeObserver = new MutationObserver(restyleAll);
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
   if (document.body) themeObserver.observe(document.body, { attributes: true, attributeFilter: ["data-theme", "class"] });
   onGlassQualityChange(restyleAll);
+  onGlassThemeChange(restyleAll);
   if (Renderer.shared) Renderer.shared.onContextChange = () => {
     for (const surface of surfaces) {
       surface.markUnready();
@@ -214,6 +226,9 @@ export class GlassSurface {
   private lastFallbackReason: string | null = null;
   private lastCssTokens: MaterialLayer = {};
   private cssTokenSignature = "";
+  private measuredHostRect: DOMRect | null = null;
+  private measuredShapeRects = new Map<Shape, DOMRect>();
+  private canvasStyleKey = "";
   private readonly checkCssTokens = () => {
     if (!this.connected) return;
     const sig = this.readCssTokenSignature();
@@ -433,8 +448,8 @@ export class GlassSurface {
     return this.reactiveOptics.bind(binding);
   }
 
-  transitionMaterial(target: "regular" | "clear" | MaterialLayer, options: MaterialTransitionOptions = {}) {
-    const layer = typeof target === "string" ? materialPresets[target] : target;
+  transitionMaterial(target: string | MaterialLayer, options: MaterialTransitionOptions = {}) {
+    const layer = typeof target === "string" ? getGlassTheme(target) : target;
     const from = this.materialTransition?.moving
       ? this.materialTransition.value
       : { material: this.material, tint: this.tint, lightColor: this.lightColor };
@@ -521,7 +536,7 @@ export class GlassSurface {
   }
 
   private readCssTokenSignature(style = getComputedStyle(this.host)) {
-    let sig = `${style.getPropertyValue("--glass-material")}|${style.getPropertyValue("--glass-quality")}|${style.getPropertyValue("--glass-tint")}|${style.getPropertyValue("--glass-light-color")}|${style.getPropertyValue("--glass-text-color")}|${style.getPropertyValue("--glass-adaptation")}|${style.getPropertyValue("--glass-dispersion-mode")}`;
+    let sig = `${style.getPropertyValue("--glass-theme")}|${style.getPropertyValue("--glass-material")}|${style.getPropertyValue("--glass-quality")}|${style.getPropertyValue("--glass-tint")}|${style.getPropertyValue("--glass-light-color")}|${style.getPropertyValue("--glass-text-color")}|${style.getPropertyValue("--glass-adaptation")}|${style.getPropertyValue("--glass-dispersion-mode")}`;
     for (const key of numericKeys) sig += `|${style.getPropertyValue(`--glass-${kebab(key)}`)}`;
     for (const key of motionKeys) sig += `|${style.getPropertyValue(`--glass-${key}`)}`;
     return sig;
@@ -535,8 +550,8 @@ export class GlassSurface {
       const value = style.getPropertyValue(`--glass-${kebab(key)}`);
       if (value) tokens[key] = readValue(key, value);
     }
-    const presetName = style.getPropertyValue("--glass-material").trim();
-    const cssPreset = presetName === "regular" || presetName === "clear" ? materialPresets[presetName] : undefined;
+    const themeName = style.getPropertyValue("--glass-theme").trim() || style.getPropertyValue("--glass-material").trim();
+    const cssPreset = getGlassTheme(themeName);
     const cssQuality = parseQuality(style.getPropertyValue("--glass-quality").trim());
     this.qualityTier = resolveQuality(this.options.quality ?? cssQuality, qualityMonitor.tier);
     if (this.host.dataset.glassQuality !== this.qualityTier) this.host.dataset.glassQuality = this.qualityTier;
@@ -551,10 +566,10 @@ export class GlassSurface {
     if (adaptation) tokens.adaptation = adaptation;
     if (dispersionMode) tokens.dispersionMode = dispersionMode;
     this.lastCssTokens = stackLayers(cssPreset, tokens as MaterialLayer);
-    this.material = resolveMaterial(stackLayers(sceneMaterial, scene, this.lastCssTokens, this.options.material));
-    this.moreContrast = matchMedia("(prefers-contrast: more)").matches;
-    this.reduceTransparency = matchMedia("(prefers-reduced-transparency: reduce)").matches;
-    const forcedColors = matchMedia("(forced-colors: active)").matches;
+    this.material = resolveMaterial(stackLayers(getGlobalGlassThemeLayer(), sceneMaterial, scene, this.lastCssTokens, this.options.material));
+    this.moreContrast = mqMoreContrast ? mqMoreContrast.matches : matchMedia("(prefers-contrast: more)").matches;
+    this.reduceTransparency = mqReducedTransparency ? mqReducedTransparency.matches : matchMedia("(prefers-reduced-transparency: reduce)").matches;
+    const forcedColors = mqForcedColors ? mqForcedColors.matches : matchMedia("(forced-colors: active)").matches;
     if (forcedColors !== this.forcedColors) this.failed = false;
     this.forcedColors = forcedColors;
     if (forcedColors) this.fallBack("Forced colors are active.");
@@ -578,17 +593,17 @@ export class GlassSurface {
       }
     }
     this.layer = parseInt(style.zIndex) || 0;
-    this.reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    this.clickEffect.configure(readClickEffect(this.host, this.options.clickEffect));
-    this.reactiveOptics.configure(readReactiveConfig(this.host));
+    this.reduced = mqReducedMotion ? mqReducedMotion.matches : matchMedia("(prefers-reduced-motion: reduce)").matches;
+    this.clickEffect.configure(readClickEffect(this.host, this.options.clickEffect, style));
+    this.reactiveOptics.configure(readReactiveConfig(this.host, style));
     this.tint = resolveTint(this.material.tint);
     this.lightColor = resolveTint(this.material.lightColor);
-    const base = resolveMotion(this.options.motion, readMotion(this.host));
+    const base = resolveMotion(this.options.motion, readMotion(this.host, style));
     const hostTempo = this.host.getAttribute("tempo") as MotionTempo | null;
     for (const shape of this.shapes.values()) {
       const { element } = shape;
-      const cs = getComputedStyle(element);
-      const motion = element === this.host ? base : resolveMotion(base, readMotion(element));
+      const cs = element === this.host ? style : getComputedStyle(element);
+      const motion = element === this.host ? base : resolveMotion(base, readMotion(element, cs));
       shape.motion = this.reduced ? { ...still, merge: motion.merge } : motion;
       shape.radius = cornerRadius(cs.borderTopLeftRadius, element.offsetWidth, element.offsetHeight);
       shape.radii = resolveRadii(
@@ -615,6 +630,18 @@ export class GlassSurface {
     return false;
   }
 
+  measure() {
+    this.measuredHostRect = null;
+    this.measuredShapeRects.clear();
+    if (!this.visible || this.forcedColors || this.failed) return;
+    if (!this.forced && !this.moved && !this.live && !this.moving) return;
+    const hostRect = this.host.getBoundingClientRect();
+    this.measuredHostRect = hostRect;
+    for (const shape of this.shapes.values()) {
+      this.measuredShapeRects.set(shape, shape.element === this.host ? hostRect : shape.element.getBoundingClientRect());
+    }
+  }
+
   update(dt: number) {
     if (!this.visible || this.forcedColors || this.failed) return false;
     if (!this.forced && !this.moved && !this.live && !this.moving) return false;
@@ -623,10 +650,11 @@ export class GlassSurface {
       this.fallBack("WebGL 2 is unavailable.");
       return false;
     }
-    const rect = this.host.getBoundingClientRect();
+    const rect = this.measuredHostRect ?? this.host.getBoundingClientRect();
     const grow = this.signature !== "";
     for (const shape of this.shapes.values()) {
-      shape.read(shape.element.getBoundingClientRect(), this.moved, grow);
+      const sRect = this.measuredShapeRects.get(shape) ?? (shape.element === this.host ? rect : shape.element.getBoundingClientRect());
+      shape.read(sRect, this.moved, grow);
       shape.step(dt);
     }
     const wasEffectActive = this.clickEffect.active;
@@ -792,12 +820,18 @@ export class GlassSurface {
       this.canvas.width = canvasW;
       this.canvas.height = canvasH;
     }
-    Object.assign(this.canvas.style, {
-      left: `${left - rect.left}px`,
-      top: `${top - rect.top}px`,
-      width: `${right - left}px`,
-      height: `${bottom - top}px`,
-    });
+    const cssLeft = left - rect.left;
+    const cssTop = top - rect.top;
+    const cssW = right - left;
+    const cssH = bottom - top;
+    const styleKey = `${cssLeft},${cssTop},${cssW},${cssH}`;
+    if (styleKey !== this.canvasStyleKey) {
+      this.canvasStyleKey = styleKey;
+      this.canvas.style.left = `${cssLeft}px`;
+      this.canvas.style.top = `${cssTop}px`;
+      this.canvas.style.width = `${cssW}px`;
+      this.canvas.style.height = `${cssH}px`;
+    }
 
     const shade = this.host.shadowRoot?.querySelector<HTMLElement>(".shade");
     if (shade && list.length === 1) {
