@@ -214,7 +214,12 @@ function discover(host: HTMLElement, rect: DOMRect, onReady: () => void, retry: 
 export function resolveBackdrop(host: HTMLElement, rect: DOMRect, source: GlassSource, onReady: () => void, retry = false): Backdrop | null {
   if (source === "auto") return discover(host, rect, onReady, retry);
   if (typeof source === "string") {
-    const element = document.querySelector(source);
+    let element: Element | null = null;
+    try {
+      element = document.querySelector(source);
+    } catch {
+      throw new Error("Invalid backdrop CSS selector.");
+    }
     if (element instanceof HTMLImageElement || element instanceof HTMLCanvasElement || element instanceof HTMLVideoElement) return fromImage(element, onReady);
     if (!element) throw new Error("Backdrop selector did not match an element.");
     return /url\(/.test(getComputedStyle(element).backgroundImage) && !element.childElementCount ? (fromBackground(element, onReady, retry) ?? null) : fromCapture(element, true, onReady, retry);

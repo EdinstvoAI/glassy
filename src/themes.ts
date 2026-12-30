@@ -1,6 +1,13 @@
-import { materialPresets, type MaterialLayer } from "./material.js";
+import { defaults, materialPresets, numericKeys, type MaterialLayer } from "./material.js";
 
 const STORAGE_KEY = "glassy:themes:v1";
+const MAX_THEMES = 64;
+const MAX_THEME_NAME = 64;
+const MAX_IMPORT_BYTES = 64 * 1024;
+const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype", "toString", "valueOf"]);
+const ALLOWED_MATERIAL_KEYS = new Set<string>(Object.keys(defaults));
+const NUMERIC_KEY_SET = new Set<string>(numericKeys);
+
 const customThemes = new Map<string, MaterialLayer>();
 const themeListeners = new Set<() => void>();
 let activeGlobalTheme: string | null = null;
@@ -10,11 +17,37 @@ function notifyThemeChange() {
   for (const fn of themeListeners) fn();
 }
 
-function readStorage(): Record<string, MaterialLayer> {
+function validateThemeName(name: string): string {
+  const key = typeof name === "string" ? name.trim() : "";
+  if (!key || key.length > MAX_THEME_NAME || FORBIDDEN_KEYS.has(key)) {
+    throw new Error(`@edinstvo/glass: invalid theme name "${String(name).slice(0, 32)}".`);
+  }
+  return key;
+}
+
+function sanitizeLayer(input: unknown): MaterialLayer {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    throw new Error("@edinstvo/glass: theme material layer must be a plain object.");
+  }
+  const clean: Record<string, unknown> = Object.create(null);
+  for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
+    if (FORBIDDEN_KEYS.has(key) || !ALLOWED_MATERIAL_KEYS.has(key)) continue;
+    if (value === "inherit" || value === "default") {
+      clean[key] = value;
+    } else if (NUMERIC_KEY_SET.has(key)) {
+      if (typeof value === "number" && Number.isFinite(value)) clean[key] = value;
+    } else if (typeof value === "string" && value.length <= 128) {
+      clean[key] = value;
+    }
+  }
+  return Object.freeze(clean as MaterialLayer);
+}
+
+function readStorage(): Record<string, unknown> {
   try {
     if (typeof localStorage === "undefined") return {};
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return {};
+    if (!raw || raw.length > MAX_IMPORT_BYTES) return {};
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
   } catch {
@@ -25,7 +58,7 @@ function readStorage(): Record<string, MaterialLayer> {
 function writeStorage() {
   try {
     if (typeof localStorage === "undefined") return;
-    const obj: Record<string, MaterialLayer> = {};
+    const obj: Record<string, MaterialLayer> = Object.create(null);
     for (const [k, v] of customThemes) obj[k] = v;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(obj));
   } catch {
@@ -37,10 +70,14 @@ export function loadSavedGlassThemes(): string[] {
   loadedFromStorage = true;
   const saved = readStorage();
   const names: string[] = [];
-  for (const [name, layer] of Object.entries(saved)) {
-    if (name && layer && typeof layer === "object") {
-      customThemes.set(name, { ...layer });
-      names.push(name);
+  for (const [rawName, layer] of Object.entries(saved)) {
+    if (customThemes.size >= MAX_THEMES) break;
+    try {
+      const key = validateThemeName(rawName);
+      customThemes.set(key, sanitizeLayer(layer));
+      names.push(key);
+    } catch {
+      // Skip malformed stored entries
     }
   }
   return names;
@@ -57,25 +94,33 @@ export function onGlassThemeChange(listener: () => void) {
 
 export function registerGlassTheme(name: string, layer: MaterialLayer) {
   ensureLoaded();
-  const key = name.trim();
-  if (!key) throw new Error("@edinstvo/glass: theme name must be non-empty.");
-  customThemes.set(key, Object.freeze({ ...layer }));
+  const key = validateThemeName(name);
+  if (!customThemes.has(key) && customThemes.size >= MAX_THEMES) {
+    throw new Error(`@edinstvo/glass: theme limit (${MAX_THEMES}) exceeded.`);
+  }
+  customThemes.set(key, sanitizeLayer(layer));
   notifyThemeChange();
 }
 
 export function saveGlassTheme(name: string, layer?: MaterialLayer) {
   ensureLoaded();
-  const key = name.trim();
-  if (!key) throw new Error("@edinstvo/glass: theme name must be non-empty.");
-  if (layer) customThemes.set(key, Object.freeze({ ...layer }));
-  else if (!customThemes.has(key)) throw new Error(`@edinstvo/glass: unknown theme "${key}".`);
+  const key = validateThemeName(name);
+  if (layer) {
+    if (!customThemes.has(key) && customThemes.size >= MAX_THEMES) {
+      throw new Error(`@edinstvo/glass: theme limit (${MAX_THEMES}) exceeded.`);
+    }
+    customThemes.set(key, sanitizeLayer(layer));
+  } else if (!customThemes.has(key)) {
+    throw new Error(`@edinstvo/glass: unknown theme "${key}".`);
+  }
   writeStorage();
   notifyThemeChange();
 }
 
 export function deleteGlassTheme(name: string) {
   ensureLoaded();
-  const key = name.trim();
+  const key = typeof name === "string" ? name.trim() : "";
+  if (!key || FORBIDDEN_KEYS.has(key)) return false;
   const deleted = customThemes.delete(key);
   if (activeGlobalTheme === key) activeGlobalTheme = null;
   if (deleted) {
@@ -86,10 +131,10 @@ export function deleteGlassTheme(name: string) {
 }
 
 export function getGlassTheme(name: string | null | undefined): MaterialLayer | undefined {
-  if (!name) return undefined;
+  if (!name || typeof name !== "string") return undefined;
   ensureLoaded();
   const key = name.trim();
-  if (!key) return undefined;
+  if (!key || FORBIDDEN_KEYS.has(key)) return undefined;
   const custom = customThemes.get(key);
   if (custom) return custom;
   if (key === "regular" || key === "clear") return materialPresets[key];
@@ -103,7 +148,11 @@ export function listGlassThemes(): string[] {
 
 export function setGlassTheme(name: string | null) {
   ensureLoaded();
-  activeGlobalTheme = name ? name.trim() || null : null;
+  if (name === null || name === "") {
+    activeGlobalTheme = null;
+  } else {
+    activeGlobalTheme = validateThemeName(name);
+  }
   notifyThemeChange();
 }
 
@@ -124,16 +173,22 @@ export function exportGlassThemes(): string {
 
 export function importGlassThemes(json: string, persist = false): string[] {
   ensureLoaded();
+  if (typeof json !== "string" || json.length > MAX_IMPORT_BYTES) {
+    throw new Error(`@edinstvo/glass: theme JSON exceeds ${MAX_IMPORT_BYTES} byte limit.`);
+  }
   const parsed = JSON.parse(json);
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error("@edinstvo/glass: theme JSON must be an object map.");
   }
   const imported: string[] = [];
-  for (const [name, layer] of Object.entries(parsed as Record<string, unknown>)) {
-    if (name.trim() && layer && typeof layer === "object" && !Array.isArray(layer)) {
-      customThemes.set(name.trim(), Object.freeze({ ...(layer as MaterialLayer) }));
-      imported.push(name.trim());
+  for (const [rawName, layer] of Object.entries(parsed as Record<string, unknown>)) {
+    if (FORBIDDEN_KEYS.has(rawName)) continue;
+    const key = validateThemeName(rawName);
+    if (!customThemes.has(key) && customThemes.size >= MAX_THEMES) {
+      throw new Error(`@edinstvo/glass: theme limit (${MAX_THEMES}) exceeded.`);
     }
+    customThemes.set(key, sanitizeLayer(layer));
+    imported.push(key);
   }
   if (persist) writeStorage();
   notifyThemeChange();

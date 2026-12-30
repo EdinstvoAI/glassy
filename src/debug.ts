@@ -35,6 +35,9 @@ const tuneFields = [
   { key: "shadow", attr: "shadow", min: 0, max: 1, step: 0.02 },
 ] as const;
 
+const escapeHtml = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
 const glassyLogoSvg = (size = 18) => `<svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" aria-hidden="true">
   <rect x="2" y="2" width="28" height="28" rx="9" fill="#ff6b4a"/>
   <circle cx="12" cy="17.5" r="2.2" fill="#fff"/>
@@ -290,7 +293,7 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
         if (r.width <= 0 || r.height <= 0) return "";
         const idx = Math.max(0, all.indexOf(el));
         return `<div class="highlight${isHover ? " hover" : ""}" style="left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px">
-          <span class="highlight-tag">${describeElement(el, idx)} · ${Math.round(r.width)} × ${Math.round(r.height)}</span>
+          <span class="highlight-tag">${escapeHtml(describeElement(el, idx))} · ${Math.round(r.width)} × ${Math.round(r.height)}</span>
         </div>`;
       })
       .join("");
@@ -362,11 +365,11 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
             : "none";
           const sourcesEntries = Object.entries(primaryInfo.materialSources);
           const sourcesHtml = sourcesEntries.length
-            ? sourcesEntries.map(([k, src]) => `<div class="list-line"><span class="muted">${k}</span><span>${src}</span></div>`).join("")
+            ? sourcesEntries.map(([k, src]) => `<div class="list-line"><span class="muted">${escapeHtml(k)}</span><span>${escapeHtml(String(src))}</span></div>`).join("")
             : `<div class="muted">All defaults</div>`;
-          const skippedHtml = primaryInfo.skippedEffects.length ? primaryInfo.skippedEffects.join(", ") : "None";
+          const skippedHtml = primaryInfo.skippedEffects.length ? escapeHtml(primaryInfo.skippedEffects.join(", ")) : "None";
           const issuesHtml = primaryInfo.issues.length
-            ? primaryInfo.issues.map((i) => `<div class="warn">${i}</div>`).join("")
+            ? primaryInfo.issues.map((i) => `<div class="warn">${escapeHtml(i)}</div>`).join("")
             : `<div class="ok">No conflicts detected</div>`;
 
           bodyHtml = `
@@ -415,7 +418,7 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
             info.issues.map((msg) => `${describeElement(targets[idx], all.indexOf(targets[idx]))}: ${msg}`),
           );
           const issuesHtml = allIssues.length
-            ? allIssues.map((i) => `<div class="warn">${i}</div>`).join("")
+            ? allIssues.map((i) => `<div class="warn">${escapeHtml(i)}</div>`).join("")
             : `<div class="ok">No conflicts across ${targets.length} surfaces</div>`;
 
           bodyHtml = `
@@ -473,7 +476,7 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
               <span class="layer-left">
                 ${isNested ? `<span class="layer-indent">└</span>` : ""}
                 ${layerIconSvg(isGroup)}
-                <span class="layer-name">${describeElement(el, i)}</span>
+                <span class="layer-name">${escapeHtml(describeElement(el, i))}</span>
               </span>
               <span class="layer-meta">${rel}z:${st.layer} · ${Math.round(er.width)}×${Math.round(er.height)}</span>
             </button>`;
@@ -495,7 +498,7 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
         </div>
       </div>
       <div class="selection-bar">
-        <span>${selectionLabel}</span>
+        <span>${escapeHtml(selectionLabel)}</span>
         <span>${selection.size ? `<button class="text-btn" data-clear-sel>Clear</button>` : `<span class="muted">Shift+Click = multi</span>`}</span>
       </div>
       <div class="tabs">

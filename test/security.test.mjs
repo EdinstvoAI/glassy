@@ -1,0 +1,69 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { resolveMaterial, stackLayers, defaults } from "../dist/material.js";
+import { resolveGeometry } from "../dist/geometry.js";
+import { defineGlass } from "../dist/element.js";
+import {
+  registerGlassTheme,
+  getGlassTheme,
+  importGlassThemes,
+  deleteGlassTheme,
+  setGlassTheme,
+} from "../dist/themes.js";
+import { ClickEffectController } from "../dist/effects.js";
+
+test("themes reject prototype pollution keys and sanitize unknown/non-finite fields", () => {
+  for (const bad of ["__proto__", "constructor", "prototype", "toString", "", "   ", "a".repeat(65)]) {
+    assert.throws(() => registerGlassTheme(bad, { frost: 0.2 }));
+    assert.equal(getGlassTheme(bad), undefined);
+  }
+  assert.throws(() => setGlassTheme("__proto__"));
+
+  const payload = '{"__proto__":{"polluted":true},"safe-theme":{"frost":0.3,"__proto__":{"x":1},"evil":"<script>","magnify":999,"ior":null}}';
+  const imported = importGlassThemes(payload);
+  assert.deepEqual(imported, ["safe-theme"]);
+  assert.equal(({}).polluted, undefined);
+  const theme = getGlassTheme("safe-theme");
+  assert.equal(theme?.frost, 0.3);
+  assert.equal(theme?.evil, undefined);
+  assert.equal(theme?.ior, undefined);
+  deleteGlassTheme("safe-theme");
+});
+
+test("themes enforce DoS payload size limit", () => {
+  const huge = `{"t":{"tint":"${"a".repeat(70000)}"}}`;
+  assert.throws(() => importGlassThemes(huge));
+});
+
+test("stackLayers and resolveMaterial resist prototype pollution and NaN/Infinity", () => {
+  const malicious = JSON.parse('{"__proto__":{"polluted":true},"frost":null,"refraction":999,"ior":-5}');
+  const stacked = stackLayers(malicious);
+  assert.equal(({}).polluted, undefined);
+  assert.equal(Object.getPrototypeOf(stacked), null);
+
+  const resolved = resolveMaterial({ frost: Number.NaN, refraction: Number.POSITIVE_INFINITY, magnify: -100 });
+  assert.equal(resolved.frost, defaults.frost);
+  assert.equal(resolved.refraction, defaults.refraction);
+  assert.equal(resolved.magnify, 0.5);
+});
+
+test("defineGlass rejects invalid, reserved, or XSS-like custom element tag names", () => {
+  for (const bad of ["div", "UPPER-CASE", "<script>-x", "font-face", "a".repeat(70), "-leading-dash", "nohyphen"]) {
+    assert.throws(() => defineGlass(bad));
+  }
+});
+
+test("resolveGeometry blocks SVG markup, script injection, and oversized paths", () => {
+  assert.throws(() => resolveGeometry({ shape: "path", path: "<svg onload=alert(1)>" }));
+  assert.throws(() => resolveGeometry({ shape: "path", path: "javascript:alert(1)" }));
+  assert.throws(() => resolveGeometry({ shape: "path", path: "M0 0 " + "L1 1 ".repeat(20000) }));
+});
+
+test("ClickEffectController handles extreme/invalid durations and coordinates safely", () => {
+  const ctrl = new ClickEffectController();
+  ctrl.configure({ effect: "freeze", mode: "toggle", strength: 1, duration: 0, grain: 0.5, width: 1, spread: 1, tint: "auto" });
+  ctrl.onPointerDown(Number.NaN, Number.POSITIVE_INFINITY);
+  ctrl.step(0.016);
+  const u = ctrl.uniforms();
+  assert.ok(u && Number.isFinite(u.progress));
+});

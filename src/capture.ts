@@ -508,14 +508,34 @@ function loadCorsImage(url: string, onLoad: () => void): HTMLImageElement | null
   return isImageClean(img) ? img : null;
 }
 
+function isSafeImageUrl(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl, location.href);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:" || parsed.protocol === "blob:") return parsed.href;
+    if (parsed.protocol === "data:" && /^data:image\/(png|jpe?g|webp|avif|gif|bmp|svg\+xml)[;,]/i.test(parsed.href)) return parsed.href;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 function loadInlineSvg(svg: SVGSVGElement, onLoad: () => void): HTMLImageElement | null {
   const rect = svg.getBoundingClientRect();
   if (!rect.width || !rect.height) return null;
   const clone = svg.cloneNode(true) as SVGSVGElement;
+  for (const bad of clone.querySelectorAll("script, foreignObject")) bad.remove();
+  for (const node of clone.querySelectorAll("*")) {
+    for (const attr of [...node.attributes]) {
+      if (/^on/i.test(attr.name) || (/^(href|xlink:href)$/i.test(attr.name) && /^\s*javascript:/i.test(attr.value))) {
+        node.removeAttribute(attr.name);
+      }
+    }
+  }
   if (!clone.getAttribute("xmlns")) clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
   if (!clone.getAttribute("width")) clone.setAttribute("width", String(rect.width));
   if (!clone.getAttribute("height")) clone.setAttribute("height", String(rect.height));
   const xml = new XMLSerializer().serializeToString(clone);
+  if (xml.length > 256 * 1024) return null;
   let img = svgImages.get(xml);
   if (!img) {
     img = new Image();
@@ -634,7 +654,9 @@ function paintBackgroundImageLayer(
 
   const urlMatch = /url\(["']?(.+?)["']?\)/i.exec(trimmed);
   if (urlMatch) {
-    const img = loadCorsImage(new URL(urlMatch[1], location.href).href, onAsyncReady);
+    const safeUrl = isSafeImageUrl(urlMatch[1]);
+    if (!safeUrl) return;
+    const img = loadCorsImage(safeUrl, onAsyncReady);
     if (!img) return;
     const fit: Fit = bgSize === "cover" ? "cover" : bgSize === "contain" ? "contain" : bgSize === "100% 100%" ? "fill" : "cover";
     const dest = fitBox({ x, y, w, h }, img.naturalWidth, img.naturalHeight, fit);

@@ -307,7 +307,16 @@ export interface DefineGlassOptions {
   material?: MaterialLayer;
 }
 
+const RESERVED_TAGS = new Set([
+  "annotation-xml", "color-profile", "font-face", "font-face-src",
+  "font-face-uri", "font-face-format", "font-face-name", "missing-glyph",
+]);
+const VALID_CUSTOM_TAG = /^[a-z][a-z0-9._-]*-[a-z0-9._-]*$/;
+
 export function defineGlass(tag = "edinstvo-glass", options?: DefineGlassOptions) {
+  if (!VALID_CUSTOM_TAG.test(tag) || RESERVED_TAGS.has(tag) || tag.length > 64) {
+    throw new Error(`@edinstvo/glass: invalid custom element tag "${tag}".`);
+  }
   const resolveDefault = () => stackLayers(getGlassTheme(options?.theme), options?.material);
   if (!customElements.get(`${tag}-group`)) {
     customElements.define(`${tag}-group`, class extends EdinstvoGlassGroup {
