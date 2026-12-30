@@ -496,12 +496,15 @@ function loadCorsImage(url: string, onLoad: () => void): HTMLImageElement | null
   if (!img) {
     img = new Image();
     img.crossOrigin = "anonymous";
-    img.addEventListener("load", onLoad, { once: true });
     img.src = url;
     corsImages.set(url, img);
     if (corsImages.size > 64) corsImages.delete(corsImages.keys().next().value!);
   }
-  if (!img.complete || !img.naturalWidth) return null;
+  if (!img.complete) {
+    img.addEventListener("load", onLoad, { once: true });
+    return null;
+  }
+  if (!img.naturalWidth) return null;
   return isImageClean(img) ? img : null;
 }
 
@@ -516,12 +519,15 @@ function loadInlineSvg(svg: SVGSVGElement, onLoad: () => void): HTMLImageElement
   let img = svgImages.get(xml);
   if (!img) {
     img = new Image();
-    img.addEventListener("load", onLoad, { once: true });
     img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(xml)}`;
     svgImages.set(xml, img);
     if (svgImages.size > 64) svgImages.delete(svgImages.keys().next().value!);
   }
-  if (!img.complete || !img.naturalWidth) return null;
+  if (!img.complete) {
+    img.addEventListener("load", onLoad, { once: true });
+    return null;
+  }
+  if (!img.naturalWidth) return null;
   return isImageClean(img) ? img : null;
 }
 
