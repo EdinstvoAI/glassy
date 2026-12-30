@@ -336,6 +336,8 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
           <div class="sec">
             <div class="sec-head"><span>Layout &amp; Pipeline</span><span class="muted num">${info.lastFrameMs} ms</span></div>
             <div class="grid2">
+              <div class="field"><span class="field-k">X</span><span class="field-v">${Math.round(r.left)}</span></div>
+              <div class="field"><span class="field-k">Y</span><span class="field-v">${Math.round(r.top)}</span></div>
               <div class="field"><span class="field-k">W</span><span class="field-v">${Math.round(r.width)}</span></div>
               <div class="field"><span class="field-k">H</span><span class="field-v">${Math.round(r.height)}</span></div>
               <div class="field"><span class="field-k">Engine</span><span class="field-v">${info.engine}</span></div>
@@ -363,7 +365,7 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
             <div class="muted">${skippedHtml}</div>
           </div>
           <div class="sec">
-            <div class="sec-head"><span>Conflicts</span></div>
+            <div class="sec-head"><span>Conflicts</span><button class="text-btn" data-copy-json>${Date.now() - copiedAt < 1400 ? "Copied" : "Copy JSON"}</button></div>
             ${issuesHtml}
           </div>
         `;
@@ -381,7 +383,7 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
           .join("");
         const copied = Date.now() - copiedAt < 1400;
         bodyHtml = `<div class="sec">
-          <div class="sec-head"><span>Material</span><button class="text-btn" data-copy>${copied ? "Copied" : "Copy attrs"}</button></div>
+          <div class="sec-head"><span>Material</span><span><button class="text-btn" data-reset style="margin-right:10px;color:#aaa">Reset</button><button class="text-btn" data-copy>${copied ? "Copied" : "Copy attrs"}</button></span></div>
           ${rows}
         </div>`;
       } else {
@@ -462,7 +464,7 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
   };
 
   const onBoxClick = (event: Event) => {
-    const target = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-expand],[data-collapse],[data-pick],[data-outline],[data-recapture],[data-fallback],[data-tab],[data-mode],[data-quality],[data-select],[data-copy]");
+    const target = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-expand],[data-collapse],[data-pick],[data-outline],[data-recapture],[data-fallback],[data-tab],[data-mode],[data-quality],[data-select],[data-copy],[data-copy-json],[data-reset]");
     if (!target) return;
     if (target.hasAttribute("data-expand")) { expand(); return; }
     if (target.hasAttribute("data-collapse")) { collapse(); return; }
@@ -514,6 +516,18 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
       navigator.clipboard?.writeText(snippet).catch(() => {});
       copiedAt = Date.now();
       render();
+      return;
+    }
+    if (target.hasAttribute("data-copy-json") && selected) {
+      const { backdropImage: _img, ...serializable } = selected.inspect();
+      navigator.clipboard?.writeText(JSON.stringify(serializable, null, 2)).catch(() => {});
+      copiedAt = Date.now();
+      render();
+      return;
+    }
+    if (target.hasAttribute("data-reset") && selected) {
+      for (const f of tuneFields) selected.removeAttribute(f.attr);
+      render();
     }
   };
 
@@ -562,7 +576,6 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
     event.stopPropagation();
     event.stopImmediatePropagation();
     const el = findGlassAt(event);
-    setPicking(false);
     if (el) select(el);
   };
 
