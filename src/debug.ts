@@ -440,9 +440,17 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
     render();
   };
 
+  const setPicking = (next: boolean) => {
+    picking = next;
+    hovered = null;
+    document.documentElement.style.cursor = picking ? "crosshair" : "";
+    updateHighlight();
+    render();
+  };
+
   const collapse = () => {
     collapsed = true;
-    picking = false;
+    if (picking) setPicking(false);
     restoreDebug(selected);
     render();
   };
@@ -459,9 +467,7 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
     if (target.hasAttribute("data-expand")) { expand(); return; }
     if (target.hasAttribute("data-collapse")) { collapse(); return; }
     if (target.hasAttribute("data-pick")) {
-      picking = !picking;
-      hovered = null;
-      render();
+      setPicking(!picking);
       return;
     }
     if (target.hasAttribute("data-outline")) {
@@ -524,16 +530,23 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
     }
   };
 
-  const findGlassAt = (event: Event): EdinstvoGlass | null => {
+  const findGlassAt = (event: MouseEvent | PointerEvent): EdinstvoGlass | null => {
     const path = event.composedPath();
     if (path.includes(host)) return null;
     for (const node of path) {
       if (node instanceof Element && isInspectable(node)) return node;
     }
+    const under = document.elementsFromPoint(event.clientX, event.clientY);
+    for (const node of under) {
+      if (node === host || host.contains(node)) return null;
+      if (isInspectable(node)) return node;
+      const closest = node.closest("edinstvo-glass, edinstvo-glass-group");
+      if (isInspectable(closest)) return closest;
+    }
     return null;
   };
 
-  const onDocMove = (event: MouseEvent) => {
+  const onDocMove = (event: PointerEvent) => {
     if (!picking) return;
     const el = findGlassAt(event);
     if (el !== hovered) {
@@ -542,31 +555,41 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
     }
   };
 
-  const onDocClick = (event: MouseEvent) => {
+  const onDocPointerDown = (event: PointerEvent) => {
+    if (!picking) return;
+    if (event.composedPath().includes(host)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation();
     const el = findGlassAt(event);
-    if (!el) return;
+    setPicking(false);
+    if (el) select(el);
+  };
+
+  const onDocClick = (event: MouseEvent) => {
+    if (event.composedPath().includes(host)) return;
     if (picking) {
       event.preventDefault();
       event.stopPropagation();
-      picking = false;
-      hovered = null;
-      select(el);
-    } else if (!collapsed) {
-      select(el);
+      event.stopImmediatePropagation();
+      return;
     }
+    if (collapsed) return;
+    const el = findGlassAt(event);
+    if (el) select(el);
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Escape" && picking) {
-      picking = false;
-      hovered = null;
-      render();
+      event.preventDefault();
+      setPicking(false);
     }
   };
 
   box.addEventListener("click", onBoxClick);
   box.addEventListener("input", onBoxInput);
-  document.addEventListener("mousemove", onDocMove, true);
+  document.addEventListener("pointermove", onDocMove, true);
+  document.addEventListener("pointerdown", onDocPointerDown, true);
   document.addEventListener("click", onDocClick, true);
   document.addEventListener("keydown", onKeyDown, true);
   timer = window.setInterval(() => {
@@ -577,10 +600,12 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
 
   const destroy = () => {
     window.clearInterval(timer);
+    if (picking) document.documentElement.style.cursor = "";
     restoreDebug(selected);
     box.removeEventListener("click", onBoxClick);
     box.removeEventListener("input", onBoxInput);
-    document.removeEventListener("mousemove", onDocMove, true);
+    document.removeEventListener("pointermove", onDocMove, true);
+    document.removeEventListener("pointerdown", onDocPointerDown, true);
     document.removeEventListener("click", onDocClick, true);
     document.removeEventListener("keydown", onKeyDown, true);
     host.remove();
