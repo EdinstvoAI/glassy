@@ -289,9 +289,13 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
           ? `${info.backdrop.kind} ${info.backdrop.width}×${info.backdrop.height}${info.backdrop.live ? " (live)" : ""}`
           : "none";
         const skippedHtml = info.skippedEffects.length ? info.skippedEffects.join(", ") : "none";
+        const sourceEntries = Object.entries(info.materialSources);
+        const sourcesHtml = sourceEntries.length
+          ? sourceEntries.map(([k, src]) => `<span class="chip" style="cursor:default">${k}: <b>${src}</b></span>`).join("")
+          : `<span class="muted">all defaults</span>`;
         const issuesHtml = info.issues.length
-          ? info.issues.map((i) => `<div class="warn">• ${i}</div>`).join("")
-          : `<div class="ok">✓ No pipeline issues</div>`;
+          ? info.issues.map((i) => `<div class="warn">⚠ ${i}</div>`).join("")
+          : `<div class="ok">✓ No visual or pipeline conflicts</div>`;
 
         bodyHtml = `
           <div class="label">Render Stage</div>
@@ -307,8 +311,9 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
             <div class="label">Quality Policy</div>
             <div class="modes">${qBtns}</div>
           </div>
+          <div class="sec"><div class="label">Material Sources</div><div class="modes">${sourcesHtml}</div></div>
           <div class="sec"><div class="label">Skipped Effects</div><div class="muted">${skippedHtml}</div></div>
-          <div class="sec"><div class="label">Diagnostics</div>${issuesHtml}</div>
+          <div class="sec"><div class="label">Conflicts &amp; Diagnostics</div>${issuesHtml}</div>
         `;
       } else if (activeTab === "tune") {
         const m = info.material;

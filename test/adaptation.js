@@ -73,7 +73,11 @@ export async function checkAdaptation(check, wait) {
       themed.setAttribute("debug", "bevel");
       await wait(100);
       const info = themed.inspect();
-      check("inspect() reports engine, backdrop, debug mode and skipped effects", info.engine === "webgl" && info.ready && info.debug === "bevel" && info.backdrop !== null && Array.isArray(info.skippedEffects));
+      check("inspect() reports engine, backdrop, debug mode and skipped effects", info.engine === "webgl" && info.ready && info.debug === "bevel" && info.backdrop !== null && Array.isArray(info.skippedEffects) && info.materialSources.frost === "css");
+      themed.style.overflow = "hidden";
+      const conflictInfo = themed.inspect();
+      check("inspect() detects visual CSS overflow:hidden conflict", conflictInfo.issues.some(i => i.includes("overflow")));
+      themed.style.overflow = "";
       themed.removeAttribute("debug");
       const { enableGlassDebugger } = await import("/dist/debug.js");
       const dbg = enableGlassDebugger({ target: themed });

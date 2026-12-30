@@ -21,6 +21,7 @@ export interface GlassInspection {
   debug: DebugMode;
   backdrop: { kind: Backdrop["kind"]; width: number; height: number; live: boolean } | null;
   material: Material;
+  materialSources: Partial<Record<keyof Material, "scene" | "css" | "local">>;
   skippedEffects: string[];
   issues: string[];
   lastFrameMs: number;
@@ -205,6 +206,7 @@ export class GlassSurface {
   private lastBackdrop: GlassInspection["backdrop"] = null;
   private lastOverlaps = 0;
   private lastFallbackReason: string | null = null;
+  private lastCssTokens: MaterialLayer = {};
   private cssTokenSignature = "";
   private readonly checkCssTokens = () => {
     if (!this.connected) return;
@@ -431,7 +433,8 @@ export class GlassSurface {
     if (foreground) tokens.foreground = foreground;
     if (adaptation) tokens.adaptation = adaptation;
     if (dispersionMode) tokens.dispersionMode = dispersionMode;
-    this.material = resolveMaterial(stackLayers(sceneMaterial, scene, cssPreset, tokens as MaterialLayer, this.options.material));
+    this.lastCssTokens = stackLayers(cssPreset, tokens as MaterialLayer);
+    this.material = resolveMaterial(stackLayers(sceneMaterial, scene, this.lastCssTokens, this.options.material));
     this.moreContrast = matchMedia("(prefers-contrast: more)").matches;
     this.reduceTransparency = matchMedia("(prefers-reduced-transparency: reduce)").matches;
     const forcedColors = matchMedia("(forced-colors: active)").matches;
@@ -821,10 +824,49 @@ export class GlassSurface {
     const engine = this.host.dataset.engine === "webgl" ? "webgl" : "css";
     if (engine === "css") issues.push(this.lastFallbackReason ? `CSS fallback active: ${this.lastFallbackReason}` : "CSS fallback active");
     if (!this.lastBackdrop) issues.push("No backdrop sampled yet");
-    if (this.bounds && (this.bounds.right - this.bounds.left <= 1 || this.bounds.bottom - this.bounds.top <= 1)) {
-      issues.push("Element has collapsed or zero-size bounds");
+    const hostStyle = getComputedStyle(this.host);
+    if (engine === "webgl") {
+      if (hostStyle.overflowX === "hidden" || hostStyle.overflowY === "hidden" || hostStyle.overflowX === "clip" || hostStyle.overflowY === "clip") {
+        issues.push("Host has overflow: hidden/clip — clips outer glass shadow & bloom");
+      }
+      const bf = hostStyle.backdropFilter || (hostStyle as unknown as { webkitBackdropFilter?: string }).webkitBackdropFilter || "none";
+      if (bf && bf !== "none") {
+        issues.push(`Host has CSS backdrop-filter (${bf}) alongside WebGL — causes double blur`);
+      }
+      const bgMatch = /rgba?\(\s*\d+[\s,]+\d+[\s,]+\d+(?:[\s,/]+([\d.]+))?\s*\)/.exec(hostStyle.backgroundColor);
+      const bgAlpha = bgMatch ? (bgMatch[1] !== undefined ? parseFloat(bgMatch[1]) : 1) : 0;
+      if (bgAlpha > 0.15) {
+        issues.push(`Host has opaque background (${hostStyle.backgroundColor}) — may obscure refraction`);
+      }
+    }
+    let ancestor = this.host.parentElement;
+    for (let depthCheck = 0; ancestor && depthCheck < 4; depthCheck++, ancestor = ancestor.parentElement) {
+      const aStyle = getComputedStyle(ancestor);
+      if (aStyle.filter && aStyle.filter !== "none") {
+        issues.push(`Ancestor <${ancestor.tagName.toLowerCase()}> has CSS filter — may shift or blur backdrop`);
+        break;
+      }
+    }
+    if (this.bounds) {
+      const bw = this.bounds.right - this.bounds.left;
+      const bh = this.bounds.bottom - this.bounds.top;
+      if (bw <= 1 || bh <= 1) issues.push("Element has collapsed or zero-size bounds");
+      else if (m.depth > Math.min(bw, bh) * 0.5) issues.push(`Bevel depth (${Math.round(m.depth)}px) exceeds half element size (${Math.round(Math.min(bw, bh) / 2)}px)`);
+    }
+    const contrastVal = Number(this.host.dataset.glassContrast);
+    if (this.host.dataset.glassContrast && Number.isFinite(contrastVal) && contrastVal < 4.5) {
+      issues.push(`Sampled text contrast (${contrastVal.toFixed(2)}:1) is below WCAG AA 4.5:1`);
     }
     if (this.lastOverlaps >= 4) issues.push(`High overlap depth (${this.lastOverlaps} lower glass surfaces)`);
+
+    const materialSources: Partial<Record<keyof Material, "scene" | "css" | "local">> = {};
+    const sceneCombined = stackLayers(sceneMaterial, scene);
+    const localLayer = this.options.material ?? {};
+    for (const key of Object.keys(m) as (keyof Material)[]) {
+      if (localLayer[key] !== undefined && localLayer[key] !== "inherit") materialSources[key] = "local";
+      else if (this.lastCssTokens[key] !== undefined && this.lastCssTokens[key] !== "inherit") materialSources[key] = "css";
+      else if (sceneCombined[key] !== undefined && sceneCombined[key] !== "inherit") materialSources[key] = "scene";
+    }
 
     return {
       engine,
@@ -834,6 +876,7 @@ export class GlassSurface {
       debug,
       backdrop: this.lastBackdrop ? { ...this.lastBackdrop } : null,
       material: { ...m },
+      materialSources,
       skippedEffects,
       issues,
       lastFrameMs: this.lastFrameMs,
