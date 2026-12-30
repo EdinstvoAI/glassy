@@ -6,3 +6,5 @@ export { type Motion, type MotionTempo, motionDefaults, motionRanges, resolveMot
 export type { GlassImage, GlassSource } from "./backdrop.js";
 export { geometryDefaults, resolveGeometry, type Geometry, type GeometryLayer, type GlassShape } from "./geometry.js";
 export { type GlassQuality, type ResolvedQuality, QualityMonitor, getGlassQuality, setGlassQuality, resolveQuality } from "./quality.js";
+export { type ClickEffectKind, type ClickEffectMode, type ClickEffectConfig, clickEffectDefaults, readClickEffect, parseClickEffect, parseClickMode } from "./effects.js";
+export { type ReactiveSource, type OpticsBinding, type ReactiveConfig, bindOptics, parseReactiveSource, readReactiveConfig } from "./reactive.js";

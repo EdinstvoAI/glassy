@@ -41,11 +41,20 @@ description: Integrate and configure Glassy (@edinstvo/glass) WebGL2 liquid-glas
 | `ripple` | `0`–`1` (or boolean) | `0` | Optical click refraction wave (`<edinstvo-glass ripple>` or `--glass-ripple`) |
 | `quality` | `auto` \| `low` \| `high` | `auto` | Adaptive GPU scaling (`low` caps DPR to `1`, 3-tap dispersion, `512px` blur; also `--glass-quality` and `setGlassQuality`) |
 | `env-light` | `0`–`1` | `0` | Per-pixel environment-aware rim color catch & soft inward edge scatter |
+| `magnify` | `0.5`–`3` | `1` | Optical lens magnification (`> 1` loupe, `< 1` concave; also `--glass-magnify`) |
+| `click-effect` | `off` \| `freeze` \| `melt` \| `defrost` \| `crack` \| `prism` \| `ripple` | `off` | Shader click effect (`freeze` shorthand also supported; `--glass-click-effect`) |
+| `click-mode` | `toggle` \| `hold` \| `pulse` \| `once` | `toggle` | Trigger mode (`pulse` default for `prism`/`ripple`; `--glass-click-mode`) |
+| `effect-strength` / `effect-duration` | `0`–`1` / `100`–`4000` ms | `0.75` / `650` | Effect intensity and duration (`1300` ms default for `melt`/`defrost`) |
+| `effect-grain` / `effect-width` / `effect-spread` | `0`–`1` / `0.2`–`2.5` / `0`–`2.5` | `0.35` / `1` / `1` | Fracture/bubble density, wave/thaw ring width, RGB split strength |
+| `effect-tint` | CSS color \| `auto` \| `none` | `auto` | Custom wave or ice color (`auto` = rainbow for `prism`, cyan for `freeze`) |
+| `reactive` / `reactive-strength` | `off` \| `pointer` \| `proximity` \| `scroll` / `0`–`1` | `off` / `0.5` | Declarative reactive light/glint/refraction (`--glass-reactive`, `--glass-reactive-strength`) |
 | `debug` | `off` \| `normals` \| `displacement` \| `bevel` \| `fresnel` | `off` | Shader diagnostic visualization (pair with `el.inspect()` or `@edinstvo/glass/debug`) |
 
-## Transitions & Inspection
+## Transitions, Effects, Reactive Optics & Inspection
 
 - `await el.transitionTo("clear" | "regular" | MaterialLayer, { duration?: number, easing?: "ease" | "linear" | "spring" })` smoothly morphs material optics on one element with mid-flight retargeting.
+- `el.triggerEffect({ x?, y?, effect? })`, `el.clearEffect()`, `el.toggleEffect({ x?, y?, effect? })`, `el.freeze()`, `el.unfreeze()`, `el.toggleFreeze()` drive click effects programmatically; emits `glass-effect` event and sets `data-glass-effect-active` / `data-glass-frozen`.
+- `const unbind = el.bindOptics({ source: "pointer" | "proximity" | "scroll", radius?, map: { [NumericKey]: [min, max] } })` binds live pointer/proximity/scroll signals to any numeric material property.
 - `el.inspect()` returns engine status, quality tier, backdrop metadata, effective material, skipped effects, frame timing, and actionable diagnostics.
 
 ## Reactive CSS Custom Properties

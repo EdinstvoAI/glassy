@@ -201,3 +201,42 @@ export function FloatingDock() {
   );
 }
 ```
+
+## 10. Optical Magnifying Loupe (`magnify`)
+
+```html
+<edinstvo-glass material="clear" magnify="1.55" shape="circle" depth="16" dispersion="0.22"
+  env-light="0.6" style="width:140px; height:140px; border-radius:999px;">
+</edinstvo-glass>
+```
+
+## 11. Interactive Click Effects (Baikal Ice, Real Cracks, Defrost & Tunable Prism)
+
+```html
+<!-- Transparent Baikal ice on click -->
+<edinstvo-glass material="clear" click-effect="freeze" click-mode="toggle" effect-grain="0.5"></edinstvo-glass>
+
+<!-- Physical glass fracture with per-shard refraction -->
+<edinstvo-glass material="clear" click-effect="crack" effect-spread="1.3"></edinstvo-glass>
+
+<!-- Fogged glass dissolving in organic pockets -->
+<edinstvo-glass frost="0.68" click-effect="defrost" effect-duration="1500"></edinstvo-glass>
+
+<!-- Custom-colored chromatic shockwave -->
+<edinstvo-glass material="clear" click-effect="prism" effect-tint="#38bdf8" effect-width="1.2" effect-spread="1.5"></edinstvo-glass>
+```
+
+## 12. Reactive Pointer & Proximity Optics (`reactive` + `bindOptics`)
+
+```html
+<edinstvo-glass id="heroGlass" material="clear" reactive="pointer" reactive-strength="0.9"></edinstvo-glass>
+<script type="module">
+  import "@edinstvo/glass/define";
+  const el = document.getElementById("heroGlass");
+  el.bindOptics({
+    source: "proximity",
+    radius: 260,
+    map: { magnify: [1, 1.22], dispersion: [0.05, 0.5], envLight: [0.3, 0.9] },
+  });
+</script>
+```
