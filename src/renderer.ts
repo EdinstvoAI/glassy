@@ -33,7 +33,7 @@ export interface DrawJob {
   lowQuality?: boolean;
 }
 
-const uniformNames = ["uBoxes", "uForms", "uRadii", "uTints", "uCount", "uCanvas", "uUvOrigin", "uUvPerPx", "uTexSize", "uLightDir", "uLightColor", "uLightSoftness", "uLightDiffusion", "uReflection", "uFlow", "uTint", "uTouch", "uRipple", "uViewY", "uPad", "uDpr", "uPeak", "uLensing", "uVisibility", "uLight", "uTransparency", "uThickness", "uRefraction", "uDepth", "uDispersion", "uFrost", "uSplay", "uBloom", "uGlint", "uRim", "uLift", "uShadow"] as const;
+const uniformNames = ["uBoxes", "uForms", "uRadii", "uTints", "uCount", "uCanvas", "uUvOrigin", "uUvPerPx", "uTexSize", "uLightDir", "uLightColor", "uLightSoftness", "uLightDiffusion", "uReflection", "uFlow", "uIridescence", "uTint", "uTouch", "uRipple", "uViewY", "uPad", "uDpr", "uPeak", "uLensing", "uVisibility", "uLight", "uTransparency", "uThickness", "uRefraction", "uDepth", "uDispersion", "uFrost", "uSplay", "uBloom", "uGlint", "uRim", "uLift", "uShadow"] as const;
 const maxTextures = 32;
 const maxTextureBytes = 64 * 1024 * 1024;
 const maxTextureSide = 4096;
@@ -418,6 +418,7 @@ export class Renderer {
     this.set1f(u.uLightDiffusion, m.lightDiffusion);
     this.set1f(u.uReflection, m.reflection);
     this.set1f(u.uFlow, m.dynamicRefraction);
+    this.set1f(u.uIridescence, m.iridescence);
     this.set1f(u.uTransparency, m.transparency);
     this.set1f(u.uThickness, m.thickness);
     this.set1f(this.strokeUniform, m.strokeThickness);

@@ -6,7 +6,7 @@ import { AdaptiveTransition, type AdaptiveAppearance } from "./adaptive-transiti
 import { cornerRadius, lightVector, softPeak, uvTransform, readGeometry, shapeCodes, type GeometryLayer } from "./geometry.js";
 import { GeometryAtlas } from "./distance-field.js";
 import { type Motion, type MotionTempo, Shape, type ShapeBox, Spring, motionKeys, resolveMotion, still } from "./interaction.js";
-import { type Material, type MaterialLayer, type SceneLight, kebab, materialPresets, numericKeys, readValue, resolveMaterial, sceneLayer, stackLayers } from "./material.js";
+import { type Material, type MaterialLayer, type SceneLight, getMaterialPreset, kebab, numericKeys, readValue, resolveMaterial, sceneLayer, stackLayers } from "./material.js";
 import { type GlassQuality, QualityMonitor, type ResolvedQuality, onGlassQualityChange, parseQuality, resolveQuality } from "./quality.js";
 import { Renderer, maxShapes } from "./renderer.js";
 
@@ -344,8 +344,7 @@ export class GlassSurface {
       const value = style.getPropertyValue(`--glass-${kebab(key)}`);
       if (value) tokens[key] = readValue(key, value);
     }
-    const presetName = style.getPropertyValue("--glass-material").trim();
-    const cssPreset = presetName === "regular" || presetName === "clear" ? materialPresets[presetName] : undefined;
+    const cssPreset = getMaterialPreset(style.getPropertyValue("--glass-material").trim());
     const cssQuality = parseQuality(style.getPropertyValue("--glass-quality").trim());
     this.qualityTier = resolveQuality(this.options.quality ?? cssQuality, qualityMonitor.tier);
     if (this.host.dataset.glassQuality !== this.qualityTier) this.host.dataset.glassQuality = this.qualityTier;

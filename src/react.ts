@@ -12,10 +12,10 @@ import type { GlassSource } from "./backdrop.js";
 import { defineGlass, type EdinstvoGlass, type EdinstvoGlassGroup } from "./element.js";
 import type { GeometryLayer, GlassShape } from "./geometry.js";
 import type { MotionTempo } from "./interaction.js";
-import { kebab, type MaterialLayer } from "./material.js";
+import { kebab, type MaterialLayer, type MaterialPresetName } from "./material.js";
 import type { GlassQuality } from "./quality.js";
 
-export type GlassPresetName = "regular" | "clear";
+export type GlassPresetName = MaterialPresetName;
 
 export interface GlassProps {
   children?: ReactNode;
@@ -39,6 +39,7 @@ export interface GlassProps {
   depth?: number;
   dispersion?: number;
   dispersionMode?: "artistic" | "physical";
+  iridescence?: number;
   transparency?: number;
   tint?: string;
   shadow?: number;

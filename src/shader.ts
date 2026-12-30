@@ -25,7 +25,7 @@ uniform vec2 uCanvas, uUvOrigin, uUvPerPx, uTexSize, uLightDir;
 uniform vec3 uTint, uTouch, uLightColor;
 uniform vec4 uRipple;
 uniform float uStrokeThickness, uShadow;
-uniform float uViewY, uPad, uDpr, uPeak, uLensing, uVisibility, uLight, uTransparency, uThickness, uRefraction, uDepth, uDispersion, uFrost, uSplay, uBloom, uGlint, uRim, uLift, uLightSoftness, uLightDiffusion, uReflection, uFlow;
+uniform float uViewY, uPad, uDpr, uPeak, uLensing, uVisibility, uLight, uTransparency, uThickness, uRefraction, uDepth, uDispersion, uFrost, uSplay, uBloom, uGlint, uRim, uLift, uLightSoftness, uLightDiffusion, uReflection, uFlow, uIridescence;
 out vec4 outColor;
 
 float cornerFor(vec2 p, vec4 r) {
@@ -361,6 +361,15 @@ void main() {
   // Soft warm caustics along inner bevel opposite light source
   float caustic = smoothstep(0.58, 0.96, s) * max(-toward, 0.0) * uLight * (1.0 - uFrost * 0.6) * 0.14 * uLensing;
   col = screenBlend(col, vec3(1.0, 0.95, 0.86) * caustic);
+
+  // Thin-film angle/thickness-dependent iridescence (distinct from chromatic dispersion)
+  if (uIridescence > 0.001) {
+    float cosI = clamp(n.z, 0.0, 1.0);
+    float opd = (1.0 - cosI) * 2.2 + facing * 0.35 + uThickness * 0.015;
+    vec3 film = 0.5 + 0.5 * cos(6.28318 * (opd + vec3(0.0, 0.33, 0.67)));
+    float filmWeight = uIridescence * (0.14 + 0.52 * pow(1.0 - cosI, 2.2)) * edgeLight;
+    col = screenBlend(col, film * filmWeight * (0.45 + 0.55 * uLight));
+  }
 
   // Grazing environment reflection (subtle optical sheen by default, full dielectric Fresnel when uReflection > 0)
   float envStrength = max(uReflection, 0.18 * uLight * uLensing);
