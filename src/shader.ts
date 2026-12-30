@@ -367,31 +367,35 @@ void main() {
       eFreezeMask = (1.0 - smoothstep(frontR - 12.0 * uDpr, frontR + 6.0 * uDpr, eDist)) * smoothstep(0.0, 0.05, eProg) * eStr;
       eIceFront = smoothstep(14.0 * uDpr, 0.0, abs(eDist - frontR)) * smoothstep(0.0, 0.12, eProg) * (1.0 - smoothstep(0.86, 1.0, eProg)) * eStr;
 
-      // 3-layer parallax depth offset aligned with view/light angle
-      vec2 depthShift = (uLightDir * 0.6 + (px - uCanvas * 0.5) / max(eMaxR, 1.0) * 0.4) * 0.16;
-      float r0 = max(iceRidge(ip * 1.05), iceRidge(ip * 2.1 + vec2(4.3, 2.1)) * 0.72);
-      float r1 = max(iceRidge(ip * 1.05 + depthShift), iceRidge(ip * 2.1 + vec2(4.3, 2.1) + depthShift * 1.1) * 0.72);
-      float r2 = iceRidge(ip * 1.05 + depthShift * 2.2);
-      eIceCrackTop = r0 * eFreezeMask;
-      eIceCrackDeep = clamp(r1 * 0.75 + r2 * 0.45, 0.0, 1.0) * eFreezeMask;
+      if (eFreezeMask > 0.001) {
+        // 3-layer parallax depth offset aligned with view/light angle
+        vec2 depthShift = (uLightDir * 0.6 + (px - uCanvas * 0.5) / max(eMaxR, 1.0) * 0.4) * 0.16;
+        float r0Main = iceRidge(ip * 1.05);
+        float r0 = max(r0Main, iceRidge(ip * 2.1 + vec2(4.3, 2.1)) * 0.72);
+        float r1 = iceRidge(ip * 1.05 + depthShift);
+        float r2 = iceRidge(ip * 1.05 + depthShift * 2.2);
+        eIceCrackTop = r0 * eFreezeMask;
+        eIceCrackDeep = clamp(r1 * 0.8 + r2 * 0.5, 0.0, 1.0) * eFreezeMask;
 
-      // Internal optical refraction: uneven ice slab surface + strong bend across fracture veins
-      vec2 iceSurfGrad = vec2(
-        eNoise(ip * 1.6 + vec2(0.18, 0.0)) - eNoise(ip * 1.6 - vec2(0.18, 0.0)),
-        eNoise(ip * 1.6 + vec2(0.0, 0.18)) - eNoise(ip * 1.6 - vec2(0.0, 0.18))
-      );
-      vec2 veinGrad = vec2(
-        iceRidge(ip * 1.05 + vec2(0.06, 0.0)) - iceRidge(ip * 1.05 - vec2(0.06, 0.0)),
-        iceRidge(ip * 1.05 + vec2(0.0, 0.06)) - iceRidge(ip * 1.05 - vec2(0.0, 0.06))
-      );
-      shift += (iceSurfGrad * 26.0 + veinGrad * 34.0) * uDpr * eFreezeMask;
+        // Internal optical refraction: uneven ice slab surface + strong bend across fracture veins
+        float nCenter = eNoise(ip * 1.6);
+        vec2 iceSurfGrad = vec2(
+          eNoise(ip * 1.6 + vec2(0.18, 0.0)) - nCenter,
+          eNoise(ip * 1.6 + vec2(0.0, 0.18)) - nCenter
+        ) * 2.0;
+        vec2 veinGrad = vec2(
+          iceRidge(ip * 1.05 + vec2(0.06, 0.0)) - r0Main,
+          iceRidge(ip * 1.05 + vec2(0.0, 0.06)) - r0Main
+        ) * 2.0;
+        shift += (iceSurfGrad * 26.0 + veinGrad * 34.0) * uDpr * eFreezeMask;
 
-      // Clustered suspended air bubbles at 2 depth layers
-      float cluster = smoothstep(0.32, 0.78, eNoise(px / max(36.0 * uDpr, 1.0)));
-      float bDens = mix(0.18, 0.52, eGrain) * (0.35 + 0.65 * cluster);
-      float bNear = iceBubbles(px / max(7.5 * uDpr, 1.0), bDens);
-      float bMid = iceBubbles((px + depthShift * 40.0 * uDpr) / max(11.5 * uDpr, 1.0) + vec2(13.7, 5.2), bDens * 0.85);
-      eIceBubbles = clamp(bNear * 0.95 + bMid * 0.55, 0.0, 1.0) * eFreezeMask;
+        // Clustered suspended air bubbles at 2 depth layers
+        float cluster = smoothstep(0.32, 0.78, eNoise(px / max(36.0 * uDpr, 1.0)));
+        float bDens = mix(0.18, 0.52, eGrain) * (0.35 + 0.65 * cluster);
+        float bNear = iceBubbles(px / max(7.5 * uDpr, 1.0), bDens);
+        float bMid = iceBubbles((px + depthShift * 40.0 * uDpr) / max(11.5 * uDpr, 1.0) + vec2(13.7, 5.2), bDens * 0.85);
+        eIceBubbles = clamp(bNear * 0.95 + bMid * 0.55, 0.0, 1.0) * eFreezeMask;
+      }
     } else if (eKind == 2) {
       // Thermal thaw (melt): warm clear front diffuses outward from click with progressive de-fogging & glistening micro-droplets
       float angM = atan(eVec.y, eVec.x);

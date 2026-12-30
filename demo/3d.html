@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glassy — 3D Model Tester & Custom Theme Studio</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    height: 100vh;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: 1fr 296px;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+    background: #0d1017;
+    color: #f3f4f6;
+  }
+  .viewport {
+    position: relative;
+    height: 100vh;
+    background: #0d1017;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+  }
+  canvas:active { cursor: grabbing; }
+  .drop-hint {
+    position: absolute;
+    left: 20px;
+    bottom: 20px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: rgba(20, 22, 28, 0.78);
+    border: 1px solid rgba(255,255,255,0.12);
+    font-size: 12px;
+    color: rgba(255,255,255,0.78);
+    pointer-events: none;
+  }
+  .viewport.drag-over::after {
+    content: "Drop .glb or .obj model to preview with Glassy";
+    position: absolute;
+    inset: 16px;
+    border-radius: 16px;
+    border: 2px dashed #0d99ff;
+    background: rgba(13, 153, 255, 0.12);
+    display: grid;
+    place-items: center;
+    font-size: 16px;
+    font-weight: 600;
+    color: #fff;
+    pointer-events: none;
+  }
+  aside {
+    height: 100vh;
+    overflow-y: auto;
+    background: #2c2c2c;
+    border-left: 1px solid #3c3c3c;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    font-size: 12px;
+  }
+  h1 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.01em; color: #fff; }
+  .sec { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid #3c3c3c; }
+  .sec-title { font-size: 11px; font-weight: 600; color: #a1a1aa; text-transform: uppercase; letter-spacing: 0.04em; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  button, .upload-btn {
+    background: #383838;
+    color: #f3f4f6;
+    border: 1px solid #484848;
+    border-radius: 6px;
+    padding: 6px 9px;
+    font-size: 11px;
+    cursor: pointer;
+    font-family: inherit;
+    text-align: center;
+  }
+  button:hover, .upload-btn:hover { background: #444; }
+  button.active { background: #0d99ff; border-color: #0d99ff; color: #fff; }
+  .upload-btn { display: block; width: 100%; border-style: dashed; }
+  label.slider {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px 8px;
+    align-items: center;
+    color: #d4d4d8;
+  }
+  label.slider input[type="range"] { grid-column: 1 / -1; width: 100%; accent-color: #0d99ff; margin: 0; }
+  input[type="text"], select {
+    background: #383838;
+    color: #fff;
+    border: 1px solid #484848;
+    border-radius: 6px;
+    padding: 5px 8px;
+    font-size: 11px;
+    width: 100%;
+  }
+  .meta { font-size: 11px; color: #a1a1aa; }
+</style>
+</head>
+<body>
+<div class="viewport" id="viewport">
+  <canvas id="canvas"></canvas>
+  <div class="drop-hint" id="status">Drag to orbit · Scroll to zoom · Drop .glb / .obj here</div>
+</div>
+
+<aside>
+  <h1>Glassy 3D &amp; Theme Studio</h1>
+
+  <div class="sec">
+    <div class="sec-title">3D Model</div>
+    <div class="row" id="shapes">
+      <button data-shape="rounded-box" class="active">Rounded Box</button>
+      <button data-shape="sphere">Sphere</button>
+      <button data-shape="torus">Torus</button>
+    </div>
+    <label class="upload-btn">
+      Upload .glb / .obj model
+      <input id="fileInput" type="file" accept=".glb,.obj" hidden>
+    </label>
+    <div class="row" id="studioMode">
+      <button data-studio="light" class="active">Light Studio</button>
+      <button data-studio="dark">Dark Studio</button>
+    </div>
+    <label style="display:flex;align-items:center;gap:6px;color:#d4d4d8;">
+      <input id="autoRotate" type="checkbox" checked> Auto-rotate
+    </label>
+  </div>
+
+  <div class="sec">
+    <div class="sec-title">Custom Themes (Saved)</div>
+    <select id="themeSelect"></select>
+    <div class="row">
+      <input id="themeName" type="text" placeholder="New theme name (e.g. obsidian)" style="flex:1;">
+      <button id="saveThemeBtn">Save</button>
+      <button id="delThemeBtn" title="Delete custom theme">✕</button>
+    </div>
+  </div>
+
+  <div class="sec">
+    <div class="sec-title">Shared Glassy Material</div>
+    <label class="slider"><span>IOR</span><output id="oIor">1.50</output><input id="ior" type="range" min="1" max="2.4" step="0.02" value="1.5"></label>
+    <label class="slider"><span>Refraction</span><output id="oRefraction">0.95</output><input id="refraction" type="range" min="0" max="1" step="0.02" value="0.95"></label>
+    <label class="slider"><span>Thickness</span><output id="oThickness">26</output><input id="thickness" type="range" min="0" max="96" step="1" value="26"></label>
+    <label class="slider"><span>Dispersion</span><output id="oDispersion">0.42</output><input id="dispersion" type="range" min="0" max="1" step="0.02" value="0.42"></label>
+    <label class="slider"><span>Frost</span><output id="oFrost">0.05</output><input id="frost" type="range" min="0" max="1" step="0.02" value="0.05"></label>
+    <label class="slider"><span>Transparency</span><output id="oTransparency">0.96</output><input id="transparency" type="range" min="0" max="1" step="0.02" value="0.96"></label>
+    <label class="slider"><span>Reflection</span><output id="oReflection">0.45</output><input id="reflection" type="range" min="0" max="1" step="0.02" value="0.45"></label>
+    <label class="slider"><span>Env Light</span><output id="oEnvLight">0.60</output><input id="envLight" type="range" min="0" max="1" step="0.02" value="0.6"></label>
+    <label class="slider"><span>Glint</span><output id="oGlint">0.70</output><input id="glint" type="range" min="0" max="1" step="0.02" value="0.7"></label>
+    <label style="display:flex;align-items:center;justify-content:space-between;color:#d4d4d8;">
+      <span>Tint</span><input id="tint" type="color" value="#ffffff">
+    </label>
+  </div>
+</aside>
+
+<script type="module">
+  import { createGlass3D } from "../dist/3d/renderer3d.js";
+  import { getGlassTheme, listGlassThemes, saveGlassTheme, deleteGlassTheme } from "../dist/themes.js";
+
+  const viewport = document.getElementById("viewport");
+  const status = document.getElementById("status");
+  const scene = createGlass3D(document.getElementById("canvas"), {
+    shape: "rounded-box",
+    material: { ior: 1.5, refraction: 0.95, thickness: 26, dispersion: 0.42, frost: 0.05, transparency: 0.96, reflection: 0.45, envLight: 0.6, glint: 0.7, tint: "#ffffff" },
+  });
+
+  const keys = ["ior", "refraction", "thickness", "dispersion", "frost", "transparency", "reflection", "envLight", "glint"];
+  const tintInput = document.getElementById("tint");
+  const themeSelect = document.getElementById("themeSelect");
+  const themeName = document.getElementById("themeName");
+
+  const readControls = () => {
+    const layer = { tint: tintInput.value };
+    for (const k of keys) layer[k] = Number(document.getElementById(k).value);
+    return layer;
+  };
+
+  const applyControls = () => {
+    const layer = readControls();
+    for (const k of keys) {
+      const out = document.getElementById("o" + k[0].toUpperCase() + k.slice(1));
+      out.textContent = k === "thickness" ? String(layer[k]) : layer[k].toFixed(2);
+    }
+    scene.setMaterial(layer);
+  };
+
+  for (const k of keys) document.getElementById(k).addEventListener("input", applyControls);
+  tintInput.addEventListener("input", applyControls);
+
+  const refreshThemes = (selected) => {
+    themeSelect.replaceChildren();
+    for (const name of listGlassThemes()) themeSelect.add(new Option(name, name));
+    if (selected) themeSelect.value = selected;
+  };
+  refreshThemes("clear");
+
+  themeSelect.addEventListener("change", () => {
+    const layer = getGlassTheme(themeSelect.value);
+    if (!layer) return;
+    scene.setMaterial(layer);
+    const resolved = scene.getMaterial();
+    for (const k of keys) {
+      document.getElementById(k).value = String(resolved[k]);
+      document.getElementById("o" + k[0].toUpperCase() + k.slice(1)).textContent = k === "thickness" ? String(Math.round(resolved[k])) : resolved[k].toFixed(2);
+    }
+  });
+
+  document.getElementById("saveThemeBtn").addEventListener("click", () => {
+    const name = themeName.value.trim();
+    if (!name) return;
+    saveGlassTheme(name, readControls());
+    refreshThemes(name);
+    themeName.value = "";
+    status.textContent = `Saved theme "${name}" to localStorage`;
+  });
+
+  document.getElementById("delThemeBtn").addEventListener("click", () => {
+    const cur = themeSelect.value;
+    if (cur === "regular" || cur === "clear") return;
+    deleteGlassTheme(cur);
+    refreshThemes("clear");
+    status.textContent = `Deleted theme "${cur}"`;
+  });
+
+  document.getElementById("shapes").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-shape]");
+    if (!btn) return;
+    for (const b of document.querySelectorAll("#shapes button")) b.classList.toggle("active", b === btn);
+    scene.setShape(btn.dataset.shape);
+    status.textContent = `Shape: ${btn.textContent}`;
+  });
+
+  document.getElementById("autoRotate").addEventListener("change", (e) => {
+    scene.setAutoRotate(e.target.checked);
+  });
+
+  document.getElementById("studioMode").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-studio]");
+    if (!btn) return;
+    for (const b of document.querySelectorAll("#studioMode button")) b.classList.toggle("active", b === btn);
+    scene.setStudio(btn.dataset.studio);
+  });
+
+  const handleFile = async (file) => {
+    try {
+      const info = await scene.loadFile(file);
+      for (const b of document.querySelectorAll("#shapes button")) b.classList.remove("active");
+      status.textContent = `Loaded ${file.name} (${info.vertices.toLocaleString()} verts, ${info.triangles.toLocaleString()} tris)`;
+    } catch (err) {
+      status.textContent = `Error: ${err.message}`;
+    }
+  };
+
+  document.getElementById("fileInput").addEventListener("change", (e) => {
+    if (e.target.files?.[0]) handleFile(e.target.files[0]);
+  });
+
+  viewport.addEventListener("dragover", (e) => { e.preventDefault(); viewport.classList.add("drag-over"); });
+  viewport.addEventListener("dragleave", () => viewport.classList.remove("drag-over"));
+  viewport.addEventListener("drop", (e) => {
+    e.preventDefault();
+    viewport.classList.remove("drag-over");
+    if (e.dataTransfer?.files?.[0]) handleFile(e.dataTransfer.files[0]);
+  });
+</script>
+</body>
+</html>

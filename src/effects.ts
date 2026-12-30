@@ -60,8 +60,8 @@ export function parseClickMode(value: string | null | undefined, effect: ClickEf
   return effect === "prism" || effect === "ripple" ? "pulse" : "toggle";
 }
 
-export function readClickEffect(element: HTMLElement, explicit?: Partial<ClickEffectConfig>): ClickEffectConfig {
-  const cs = getComputedStyle(element);
+export function readClickEffect(element: HTMLElement, explicit?: Partial<ClickEffectConfig>, style?: CSSStyleDeclaration): ClickEffectConfig {
+  const cs = style ?? getComputedStyle(element);
   const freezeAttr = element.getAttribute("freeze");
   const rawEffect = element.getAttribute("click-effect")
     ?? (freezeAttr !== null && freezeAttr !== "off" && freezeAttr !== "false" ? "freeze" : null)

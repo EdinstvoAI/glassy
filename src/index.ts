@@ -1,4 +1,4 @@
-export { EdinstvoGlass, EdinstvoGlassGroup, defineGlass } from "./element.js";
+export { EdinstvoGlass, EdinstvoGlassGroup, defineGlass, type DefineGlassOptions } from "./element.js";
 export { GlassSurface, attachGlass, setSceneLight, setSceneMaterial, getSceneMaterial, type DebugMode, type GlassInspection, type GlassOptions } from "./surface.js";
 export { type Material, type MaterialLayer, type SceneLight, defaults, materialPresets, ranges, resolveMaterial } from "./material.js";
 export { MaterialTransition, type MaterialSnapshot, type MaterialTransitionOptions, type TransitionEasing } from "./material-transition.js";
@@ -8,3 +8,6 @@ export { geometryDefaults, resolveGeometry, type Geometry, type GeometryLayer, t
 export { type GlassQuality, type ResolvedQuality, QualityMonitor, getGlassQuality, setGlassQuality, resolveQuality } from "./quality.js";
 export { type ClickEffectKind, type ClickEffectMode, type ClickEffectConfig, clickEffectDefaults, readClickEffect, parseClickEffect, parseClickMode } from "./effects.js";
 export { type ReactiveSource, type OpticsBinding, type ReactiveConfig, bindOptics, parseReactiveSource, readReactiveConfig } from "./reactive.js";
+export { registerGlassTheme, saveGlassTheme, deleteGlassTheme, getGlassTheme, listGlassThemes, setGlassTheme, getGlobalGlassTheme, exportGlassThemes, importGlassThemes, loadSavedGlassThemes } from "./themes.js";
+export { Glass3DScene, createGlass3D, type Glass3DOptions } from "./3d/renderer3d.js";
+export { createSphere, createRoundedBox, createTorus, normalizeMesh, parseOBJ, parseGLB, type MeshData } from "./3d/geometry.js";

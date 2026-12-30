@@ -59,7 +59,7 @@ export class Renderer {
   private canvas = document.createElement("canvas");
   private gl!: WebGL2RenderingContext;
   private uniforms = {} as Record<(typeof uniformNames)[number], WebGLUniformLocation | null>;
-  private uniformCache = new Map<WebGLUniformLocation, string>();
+  private uniformCache = new Map<WebGLUniformLocation, Float64Array>();
   private strokeUniform: WebGLUniformLocation | null = null;
   private blurUniforms = {} as Record<"uStep" | "uInvSize" | "uLod", WebGLUniformLocation | null>;
   private downsample = document.createElement("canvas");
@@ -331,41 +331,71 @@ export class Renderer {
 
   private set1f(loc: WebGLUniformLocation | null, a: number) {
     if (!loc) return;
-    const key = `1f:${a}`;
-    if (this.uniformCache.get(loc) === key) return;
-    this.uniformCache.set(loc, key);
+    let slot = this.uniformCache.get(loc);
+    if (slot) {
+      if (slot[0] === a) return;
+      slot[0] = a;
+    } else {
+      slot = new Float64Array(1);
+      slot[0] = a;
+      this.uniformCache.set(loc, slot);
+    }
     this.gl.uniform1f(loc, a);
   }
 
   private set1i(loc: WebGLUniformLocation | null, a: number) {
     if (!loc) return;
-    const key = `1i:${a}`;
-    if (this.uniformCache.get(loc) === key) return;
-    this.uniformCache.set(loc, key);
+    let slot = this.uniformCache.get(loc);
+    if (slot) {
+      if (slot[0] === a) return;
+      slot[0] = a;
+    } else {
+      slot = new Float64Array(1);
+      slot[0] = a;
+      this.uniformCache.set(loc, slot);
+    }
     this.gl.uniform1i(loc, a);
   }
 
   private set2f(loc: WebGLUniformLocation | null, a: number, b: number) {
     if (!loc) return;
-    const key = `2f:${a},${b}`;
-    if (this.uniformCache.get(loc) === key) return;
-    this.uniformCache.set(loc, key);
+    let slot = this.uniformCache.get(loc);
+    if (slot) {
+      if (slot[0] === a && slot[1] === b) return;
+      slot[0] = a; slot[1] = b;
+    } else {
+      slot = new Float64Array(2);
+      slot[0] = a; slot[1] = b;
+      this.uniformCache.set(loc, slot);
+    }
     this.gl.uniform2f(loc, a, b);
   }
 
   private set3f(loc: WebGLUniformLocation | null, a: number, b: number, c: number) {
     if (!loc) return;
-    const key = `3f:${a},${b},${c}`;
-    if (this.uniformCache.get(loc) === key) return;
-    this.uniformCache.set(loc, key);
+    let slot = this.uniformCache.get(loc);
+    if (slot) {
+      if (slot[0] === a && slot[1] === b && slot[2] === c) return;
+      slot[0] = a; slot[1] = b; slot[2] = c;
+    } else {
+      slot = new Float64Array(3);
+      slot[0] = a; slot[1] = b; slot[2] = c;
+      this.uniformCache.set(loc, slot);
+    }
     this.gl.uniform3f(loc, a, b, c);
   }
 
   private set4f(loc: WebGLUniformLocation | null, a: number, b: number, c: number, d: number) {
     if (!loc) return;
-    const key = `4f:${a},${b},${c},${d}`;
-    if (this.uniformCache.get(loc) === key) return;
-    this.uniformCache.set(loc, key);
+    let slot = this.uniformCache.get(loc);
+    if (slot) {
+      if (slot[0] === a && slot[1] === b && slot[2] === c && slot[3] === d) return;
+      slot[0] = a; slot[1] = b; slot[2] = c; slot[3] = d;
+    } else {
+      slot = new Float64Array(4);
+      slot[0] = a; slot[1] = b; slot[2] = c; slot[3] = d;
+      this.uniformCache.set(loc, slot);
+    }
     this.gl.uniform4f(loc, a, b, c, d);
   }
 
@@ -395,11 +425,12 @@ export class Renderer {
     gl.scissor(0, viewY, width, height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
+    const vecLen = job.count * 4;
     this.set2f(u.uCanvas, width, height);
-    gl.uniform4fv(u.uBoxes, job.boxes);
-    gl.uniform4fv(u.uForms, job.forms);
-    gl.uniform4fv(u.uRadii, job.radii);
-    gl.uniform4fv(u.uTints, job.tints);
+    gl.uniform4fv(u.uBoxes, job.boxes, 0, vecLen);
+    gl.uniform4fv(u.uForms, job.forms, 0, vecLen);
+    gl.uniform4fv(u.uRadii, job.radii, 0, vecLen);
+    gl.uniform4fv(u.uTints, job.tints, 0, vecLen);
     this.set1i(u.uCount, job.count);
     this.set1f(u.uPeak, job.peak);
     this.set1f(u.uLensing, job.lensing);
