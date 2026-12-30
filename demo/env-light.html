@@ -105,7 +105,7 @@
   import "/dist/define.js";
   if (new URLSearchParams(location.search).has("debug")) {
     const { enableGlassDebugger } = await import("/dist/debug.js");
-    enableGlassDebugger();
+    enableGlassDebugger({ collapsed: false });
   }
   const slider = document.getElementById("slider");
   const val = document.getElementById("val");
