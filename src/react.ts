@@ -54,6 +54,7 @@ export interface GlassProps {
   splay?: number;
   reflection?: number;
   dynamicRefraction?: number;
+  envLight?: number;
   adaptation?: "off" | "tint" | "contrast" | "full";
   adaptationStrength?: number;
   adaptationDuration?: number;
@@ -83,6 +84,7 @@ const camelAttrKeys = new Set([
   "lightSoftness",
   "lightDiffusion",
   "dynamicRefraction",
+  "envLight",
   "adaptationStrength",
   "adaptationDuration",
   "viewBox",

@@ -287,6 +287,18 @@ export class GlassSurface {
       : { material: this.material, tint: this.tint, lightColor: this.lightColor };
     this.options = { ...this.options, material: layer ? { ...layer } : {} };
     if (this.connected) this.restyle();
+    if (this.material.adaptation === "off" || !this.material.adaptationStrength) {
+      this.adaptationTransition = null;
+      this.adaptationTarget = null;
+      this.naturalForeground = null;
+      delete this.host.dataset.glassAdapting;
+      delete this.host.dataset.glassTone;
+      delete this.host.dataset.glassContrast;
+      if (this.material.foreground === "auto") {
+        this.host.style.removeProperty("--glass-foreground");
+        this.host.style.removeProperty("--glass-ink");
+      }
+    }
     const to = { material: this.material, tint: this.tint, lightColor: this.lightColor };
     if (this.reduced || this.forcedColors || this.failed || !this.connected || !this.visible || (options.duration ?? 320) <= 0) {
       this.materialTransition?.cancel();

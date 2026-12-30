@@ -182,6 +182,9 @@ test("light values read words and percents", () => {
 test("new effects stay off by default", () => {
   assert.equal(defaults.reflection, 0);
   assert.equal(defaults.dynamicRefraction, 0);
+  assert.equal(defaults.envLight, 0);
+  assert.deepEqual(ranges.envLight, [0, 1]);
+  assert.equal(resolveMaterial({ envLight: 2 }).envLight, 1);
 });
 
 test("analytical springs are frame-rate independent and respect tempo", () => {
