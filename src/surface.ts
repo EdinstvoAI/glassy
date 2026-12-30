@@ -7,6 +7,7 @@ import { cornerRadius, lightVector, softPeak, uvTransform, readGeometry, shapeCo
 import { GeometryAtlas } from "./distance-field.js";
 import { type Motion, type MotionTempo, Shape, type ShapeBox, Spring, motionKeys, resolveMotion, still } from "./interaction.js";
 import { type Material, type MaterialLayer, type SceneLight, kebab, materialPresets, numericKeys, readValue, resolveMaterial, sceneLayer, stackLayers } from "./material.js";
+import { MaterialTransition, type MaterialTransitionOptions } from "./material-transition.js";
 import { type GlassQuality, QualityMonitor, type ResolvedQuality, onGlassQualityChange, parseQuality, resolveQuality } from "./quality.js";
 import { Renderer, maxShapes } from "./renderer.js";
 
@@ -166,6 +167,7 @@ export class GlassSurface {
   private forcedColors = false;
   private adaptationTransition: AdaptiveTransition | null = null;
   private adaptationTarget: { base: Material; analysis: BackdropAnalysis; value: ReturnType<typeof adaptiveMaterial> } | null = null;
+  private materialTransition: MaterialTransition | null = null;
   private naturalForeground: Rgb | null = null;
   private effectiveKey = "";
   private qualityTier: ResolvedQuality = "high";
@@ -201,7 +203,9 @@ export class GlassSurface {
 
   disconnect() {
     this.adaptationTransition = null; this.adaptationTarget = null; this.naturalForeground = null;
+    this.materialTransition?.cancel(); this.materialTransition = null;
     delete this.host.dataset.glassAdapting;
+    delete this.host.dataset.glassTransitioning;
     delete this.host.dataset.glassReady;
     delete this.host.dataset.glassTone;
     delete this.host.dataset.glassQuality;
@@ -274,6 +278,28 @@ export class GlassSurface {
 
   hide() {
     return this.transitionTo(0);
+  }
+
+  transitionMaterial(target: "regular" | "clear" | MaterialLayer, options: MaterialTransitionOptions = {}) {
+    const layer = typeof target === "string" ? materialPresets[target] : target;
+    const from = this.materialTransition?.moving
+      ? this.materialTransition.value
+      : { material: this.material, tint: this.tint, lightColor: this.lightColor };
+    this.options = { ...this.options, material: layer ? { ...layer } : {} };
+    if (this.connected) this.restyle();
+    const to = { material: this.material, tint: this.tint, lightColor: this.lightColor };
+    if (this.reduced || this.forcedColors || this.failed || !this.connected || !this.visible || (options.duration ?? 320) <= 0) {
+      this.materialTransition?.cancel();
+      this.materialTransition = null;
+      delete this.host.dataset.glassTransitioning;
+      this.invalidate();
+      return Promise.resolve();
+    }
+    this.materialTransition ??= new MaterialTransition(from);
+    const promise = this.materialTransition.start(from, to, options);
+    this.host.toggleAttribute("data-glass-transitioning", this.materialTransition.moving);
+    this.invalidate();
+    return promise;
   }
 
   private transitionTo(target: number) {
@@ -412,6 +438,7 @@ export class GlassSurface {
   }
 
   private get moving() {
+    if (this.materialTransition?.moving) return true;
     if (this.adaptationTransition?.moving) return true;
     if (!this.appear.settled) return true;
     for (const shape of this.shapes.values()) if (shape.moving || shape.pressed) return true;
@@ -538,7 +565,15 @@ export class GlassSurface {
     const bounds = { left: Math.floor(minX), top: Math.floor(minY), right: Math.ceil(maxX), bottom: Math.ceil(maxY) };
     const frame = { left, top, right, bottom };
     const backdrop = this.layered(source, frame, bounds, dpr);
-    let material = this.material, tint = this.tint;
+    let material = this.material, tint = this.tint, lightColor = this.lightColor;
+    if (this.materialTransition?.moving) {
+      const stepped = this.materialTransition.step(dt);
+      material = stepped.material;
+      tint = stepped.tint;
+      lightColor = stepped.lightColor;
+      this.host.toggleAttribute("data-glass-transitioning", this.materialTransition.moving);
+      if (!this.materialTransition.moving) this.materialTransition = null;
+    }
     const adaptive = material.adaptation !== "off" && material.adaptationStrength > 0;
     if (adaptive || this.adaptationTransition) this.naturalForeground ??= resolveTint(getComputedStyle(this.host).color);
     const baseAppearance: AdaptiveAppearance = { tint, transparency: material.transparency, frost: material.frost, foreground: material.foreground === "auto" ? this.naturalForeground ?? [0, 0, 0] : resolveTint(material.foreground) };
@@ -622,7 +657,7 @@ export class GlassSurface {
       if (candidate.rippleTime >= 0 && (!rippleShape || candidate.rippleTime < rippleShape.rippleTime)) rippleShape = candidate;
     }
     const follow = shape?.motion.follow ?? 0;
-    const [baseX, baseY] = lightVector(this.material.lightAngle);
+    const [baseX, baseY] = lightVector(material.lightAngle);
     const x = baseX + (shape?.pointerX.value ?? 0) * follow;
     const y = baseY + (shape?.pointerY.value ?? 0) * follow;
     const length = Math.hypot(x, y) || 1;
@@ -651,7 +686,7 @@ export class GlassSurface {
       uvPerPixel: perPixel,
       lightDir: [x / length, y / length],
       tint,
-      lightColor: this.lightColor,
+      lightColor,
       material,
       lowQuality: this.qualityTier === "low",
     });
@@ -700,7 +735,9 @@ export class GlassSurface {
     this.clearFrame();
     this.analyzer?.destroy(); this.analyzer = null;
     this.adaptationTransition = null; this.adaptationTarget = null; this.naturalForeground = null;
+    this.materialTransition?.cancel(); this.materialTransition = null;
     delete this.host.dataset.glassAdapting;
+    delete this.host.dataset.glassTransitioning;
     delete this.host.dataset.glassContrast;
     delete this.host.dataset.glassTone;
     delete this.host.dataset.glassQuality;
@@ -732,6 +769,7 @@ export function attachGlass(host: HTMLElement, options: GlassOptions = {}) {
     invalidate: () => surface.retry(),
     show: () => surface.show(),
     hide: () => surface.hide(),
+    transitionTo: (target: "regular" | "clear" | MaterialLayer, options?: MaterialTransitionOptions) => surface.transitionMaterial(target, options),
     destroy: () => {
       surface.disconnect();
       canvas.remove();

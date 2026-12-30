@@ -9,6 +9,7 @@ import { distanceTransform } from "../dist/distance-field.js";
 import { AdaptiveTransition } from "../dist/adaptive-transition.js";
 import { parseConicGradient, parseLinearGradient, parseRadialGradient, rectsOverlap, resolveRadii, splitTopLevel } from "../dist/capture.js";
 import { QualityMonitor, getGlassQuality, resolveQuality, setGlassQuality } from "../dist/quality.js";
+import { MaterialTransition } from "../dist/material-transition.js";
 
 test("later layers win and values stay in range", () => {
   const material = resolveMaterial(defaults, { frost: 4, refraction: -1, depth: Number.NaN });
@@ -264,4 +265,28 @@ test("QualityMonitor adapts down on sustained slow frames and recovers on fast f
   assert.equal(resolveQuality(undefined, "high"), "low");
   setGlassQuality("auto");
   assert.equal(getGlassQuality(), "auto");
+});
+
+test("MaterialTransition interpolates smoothly, clamps spring overshoot, and supports mid-flight retargeting", async () => {
+  const clear = { material: resolveMaterial({ frost: 0, transparency: 1, ior: 1.5, dispersionMode: "artistic" }), tint: [1, 1, 1], lightColor: [1, 1, 1] };
+  const frosted = { material: resolveMaterial({ frost: 0.8, transparency: 0.7, ior: 1.8, dispersionMode: "physical" }), tint: [0.1, 0.2, 0.3], lightColor: [0.8, 0.9, 1] };
+  const tr = new MaterialTransition(clear);
+  const p1 = tr.start(clear, frosted, { duration: 200, easing: "linear" });
+  assert.equal(tr.moving, true);
+  const mid = tr.step(0.1);
+  assert.ok(Math.abs(mid.material.frost - 0.4) < 0.02);
+  assert.ok(Math.abs(mid.material.transparency - 0.85) < 0.02);
+  assert.ok(Math.abs(mid.tint[0] - 0.55) < 0.02);
+  // Interrupt mid-flight back to clear with spring easing (no snap!)
+  const p2 = tr.start(mid, clear, { duration: 240, easing: "spring" });
+  await p1;
+  assert.ok(Math.abs(tr.value.material.frost - mid.material.frost) < 1e-6);
+  for (let i = 0; i < 120 && tr.moving; i++) {
+    const s = tr.step(1 / 60);
+    assert.ok(s.material.frost >= 0 && s.material.frost <= 1);
+    assert.ok(s.material.ior >= 1 && s.material.ior <= 2.4);
+  }
+  await p2;
+  assert.equal(tr.moving, false);
+  assert.equal(tr.value.material.frost, 0);
 });

@@ -1,6 +1,7 @@
 import type { GlassSource } from "./backdrop.js";
 import { motionKeys } from "./interaction.js";
 import { type MaterialLayer, kebab, materialPresets, numericKeys, readValue, stackLayers } from "./material.js";
+import type { MaterialTransitionOptions } from "./material-transition.js";
 import { parseQuality } from "./quality.js";
 import { GlassSurface, placeCanvas, readMotion } from "./surface.js";
 import { readGeometry, resolveGeometry, type GeometryLayer } from "./geometry.js";
@@ -153,6 +154,13 @@ export class EdinstvoGlass extends Base {
 
   hide() {
     return this.surface.hide();
+  }
+
+  transitionTo(target: "regular" | "clear" | MaterialLayer, options?: MaterialTransitionOptions) {
+    const layer = typeof target === "string" ? materialPresets[target] : target;
+    const next = stackLayers(this.composeMaterial(), layer);
+    this.materialValue = next;
+    return this.surface.transitionMaterial(next, options);
   }
 
   attributeChangedCallback() {
