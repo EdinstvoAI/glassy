@@ -36,20 +36,31 @@ let pointerY = 0;
 let hasPointer = false;
 const listeners = new Set<() => void>();
 let globalBound = false;
+let notifyRaf = 0;
 
-function notifyAll() {
+function flushNotify() {
+  notifyRaf = 0;
   for (const fn of listeners) fn();
+}
+
+function scheduleNotify() {
+  if (notifyRaf) return;
+  if (typeof requestAnimationFrame === "function") {
+    notifyRaf = requestAnimationFrame(flushNotify);
+  } else {
+    flushNotify();
+  }
 }
 
 function onGlobalPointer(event: PointerEvent) {
   pointerX = event.clientX;
   pointerY = event.clientY;
   hasPointer = true;
-  notifyAll();
+  scheduleNotify();
 }
 
 function onGlobalScroll() {
-  notifyAll();
+  scheduleNotify();
 }
 
 function subscribeGlobal(fn: () => void) {
@@ -63,6 +74,10 @@ function subscribeGlobal(fn: () => void) {
     listeners.delete(fn);
     if (!listeners.size && globalBound && typeof removeEventListener === "function") {
       globalBound = false;
+      if (notifyRaf && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(notifyRaf);
+        notifyRaf = 0;
+      }
       removeEventListener("pointermove", onGlobalPointer);
       removeEventListener("scroll", onGlobalScroll, { capture: true });
     }
@@ -71,8 +86,7 @@ function subscribeGlobal(fn: () => void) {
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
-function computeSignal(host: HTMLElement, source: Exclude<ReactiveSource, "off">, radius: number) {
-  const rect = host.getBoundingClientRect();
+function computeSignal(rect: DOMRect, source: Exclude<ReactiveSource, "off">, radius: number) {
   if (source === "scroll") {
     const vh = Math.max(window.innerHeight || 1, 1);
     const centerY = rect.top + rect.height * 0.5;
@@ -172,8 +186,9 @@ export class ReactiveOpticsController {
 
   private sample() {
     let changed = false;
+    const rect = this.host.getBoundingClientRect();
     if (this.config.source !== "off") {
-      const s = computeSignal(this.host, this.config.source, 320);
+      const s = computeSignal(rect, this.config.source, 320);
       if (Math.abs(s.t - this.targetT) > 0.001 || Math.abs(s.dx - this.targetDx) > 0.001 || Math.abs(s.dy - this.targetDy) > 0.001) {
         this.targetT = s.t;
         this.targetDx = s.dx;
@@ -182,7 +197,7 @@ export class ReactiveOpticsController {
       }
     }
     for (const binding of this.bindings) {
-      const s = computeSignal(this.host, binding.source, binding.radius ?? 320);
+      const s = computeSignal(rect, binding.source, binding.radius ?? 320);
       const prev = this.customTargets.get(binding) ?? 0;
       if (Math.abs(s.t - prev) > 0.001) {
         this.customTargets.set(binding, s.t);

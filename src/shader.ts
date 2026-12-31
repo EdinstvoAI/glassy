@@ -33,8 +33,7 @@ float cornerFor(vec2 p, vec4 r) {
   return p.y > 0.0 ? rs.y : rs.x;
 }
 
-float roundedBox(vec2 p, vec2 b, vec4 r) {
-  float cr = cornerFor(p, r);
+float roundedBox(vec2 p, vec2 b, float cr) {
   vec2 q = abs(p) - b + cr;
   return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - cr;
 }
@@ -49,9 +48,9 @@ float blend(float a, float b, float k) {
   return min(a, b) - h * h * k * 0.25;
 }
 
-vec2 shapeDistance(vec2 p, vec2 b, int index) {
+vec2 shapeDistance(vec2 p, vec2 b, int index, float cr) {
   float kind = uForms[index].z;
-  if (kind < 0.5) return vec2(roundedBox(p, b, uRadii[index]), 0.0);
+  if (kind < 0.5) return vec2(roundedBox(p, b, cr), 0.0);
   if (kind > 3.5) { float d = length(p) - min(b.x, b.y); return vec2(d, -d); }
   if (kind > 2.5) {
     float aspect = max(uForms[index].w, 0.001);
@@ -86,7 +85,7 @@ vec2 field(vec2 p) {
     vec2 c = p - uBoxes[i].xy;
     vec2 b = uBoxes[i].zw;
     float r = cornerFor(c, uRadii[i]);
-    vec2 shape = shapeDistance(c, b, i);
+    vec2 shape = shapeDistance(c, b, i, r);
     float own = shape.x;
     float smoothOwn = own;
     if (own < 0.0) {
@@ -117,7 +116,7 @@ vec4 blendShapeMaterial(vec2 p) {
     if (i >= uCount) break;
     vec2 c = p - uBoxes[i].xy;
     vec2 b = uBoxes[i].zw;
-    float own = shapeDistance(c, b, i).x;
+    float own = shapeDistance(c, b, i, cornerFor(c, uRadii[i])).x;
     float k = max(uForms[i].y * 0.65, 6.0 * uDpr);
     float w = exp(-max(own, 0.0) / k);
     acc += uTints[i] * w;
@@ -277,9 +276,7 @@ void main() {
     float shoulderShade = smoothstep(18.0 * uDpr, 0.0, f.y) * 0.019 * uLight * uLensing;
     col *= 1.0 - shoulderShade;
     float topSheen = smoothstep(0.25, -0.95, centered.y) * 0.04 * uLight * uLensing;
-    vec3 lightVector = normalize(vec3(uLightDir, 1.0));
-    vec3 halfVector = normalize(lightVector + vec3(0.0, 0.0, 1.0));
-    float highlight = pow(max(halfVector.z, 0.0), mix(48.0, 12.0, uLightSoftness));
+    float highlight = pow(0.92387953, mix(48.0, 12.0, uLightSoftness));
     col = screenBlend(col, uLightColor * (topSheen + edgeLight * uGlint * uLight * highlight * 0.72 * (1.0 - uLightDiffusion * 0.5)));
 
     float glowLift = clamp(touch * 0.65 + shapeMat.a * 0.35, 0.0, 1.2);
@@ -567,8 +564,8 @@ void main() {
   col = screenBlend(col, uLight * uLightColor * ((lit * 0.06 + dot(centered, uLightDir) * 0.008) * aimed + uLightDiffusion * 0.03));
 
   float toward = dot(g, uLightDir);
-  vec3 lightVector = normalize(vec3(uLightDir, 1.0));
-  vec3 halfVector = normalize(lightVector + vec3(0.0, 0.0, 1.0));
+  // uLightDir is unit 2D: normalize(normalize(vec3(uLightDir, 1)) + vec3(0,0,1)) = vec3(uLightDir * sin(pi/8), cos(pi/8))
+  vec3 halfVector = vec3(uLightDir * 0.38268343, 0.92387953);
   float highlight = pow(max(dot(n, halfVector), 0.0), mix(48.0, 12.0, uLightSoftness));
   float fresnelRim = pow(clamp(1.0 - n.z, 0.0, 1.0), 4.0);
   // Symmetric directional specular along light axis (|dot(g, uLightDir)|^3) for crisp studio rim

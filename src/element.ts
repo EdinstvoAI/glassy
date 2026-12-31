@@ -11,6 +11,23 @@ import { readGeometry, resolveGeometry, type GeometryLayer } from "./geometry.js
 
 const Base = (globalThis.HTMLElement ?? class {}) as typeof HTMLElement;
 
+let sharedSheet: CSSStyleSheet | null | undefined;
+function getSharedSheet(text: string): CSSStyleSheet | null {
+  if (sharedSheet !== undefined) return sharedSheet;
+  try {
+    if (typeof CSSStyleSheet !== "undefined" && "replaceSync" in CSSStyleSheet.prototype) {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(text);
+      sharedSheet = sheet;
+      return sheet;
+    }
+  } catch {
+    // Fall back to per-shadow <style> in environments without constructable stylesheets
+  }
+  sharedSheet = null;
+  return null;
+}
+
 const css = `
 :host {
   display: inline-block;
@@ -93,8 +110,7 @@ export class EdinstvoGlass extends Base {
   constructor() {
     super();
     const root = this.attachShadow({ mode: "open" });
-    const style = document.createElement("style");
-    style.textContent = css;
+    const sheet = getSharedSheet(css);
     const canvas = document.createElement("canvas");
     canvas.setAttribute("part", "glass");
     placeCanvas(canvas);
@@ -104,7 +120,14 @@ export class EdinstvoGlass extends Base {
     content.className = "content";
     content.setAttribute("part", "content");
     content.append(document.createElement("slot"));
-    root.append(style, shade, canvas, content);
+    if (sheet && "adoptedStyleSheets" in root) {
+      root.adoptedStyleSheets = [sheet];
+      root.append(shade, canvas, content);
+    } else {
+      const style = document.createElement("style");
+      style.textContent = css;
+      root.append(style, shade, canvas, content);
+    }
     this.surface = new GlassSurface(this, canvas, {}, this.isGroup);
   }
 
@@ -198,7 +221,8 @@ export class EdinstvoGlass extends Base {
     return this.surface.bindOptics(binding);
   }
 
-  attributeChangedCallback() {
+  attributeChangedCallback(_name: string, oldValue: string | null, newValue: string | null) {
+    if (oldValue === newValue) return;
     if (this.ready) this.place();
   }
 

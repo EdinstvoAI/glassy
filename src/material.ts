@@ -149,3 +149,7 @@ export function resolveMaterial(...layers: (MaterialLayer | undefined)[]): Mater
 }
 
 export const kebab = (key: string) => key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+
+export const numericCssVars: readonly (readonly [NumericKey, string])[] = numericKeys.map(
+  (key) => [key, `--glass-${kebab(key)}`] as const,
+);

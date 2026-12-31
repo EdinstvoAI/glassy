@@ -19,10 +19,12 @@ export function parseColor(color: string): Rgba {
   return rgba;
 }
 
+let darkMq: MediaQueryList | null = null;
+
 export function prefersDark() {
   const theme = document.documentElement.dataset.theme;
   if (theme) return theme === "dark";
-  return matchMedia("(prefers-color-scheme: dark)").matches;
+  return (darkMq ??= matchMedia("(prefers-color-scheme: dark)")).matches;
 }
 
 export function resolveTint(tint: string): readonly [number, number, number] {

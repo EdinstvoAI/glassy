@@ -7,7 +7,7 @@ import { ClickEffectController, type ClickEffectConfig, type ClickEffectKind, re
 import { cornerRadius, lightVector, softPeak, uvTransform, readGeometry, shapeCodes, type GeometryLayer } from "./geometry.js";
 import { GeometryAtlas } from "./distance-field.js";
 import { type Motion, type MotionTempo, Shape, type ShapeBox, Spring, motionKeys, resolveMotion, still } from "./interaction.js";
-import { type Material, type MaterialLayer, type SceneLight, kebab, numericKeys, readValue, resolveMaterial, sceneLayer, stackLayers } from "./material.js";
+import { type Material, type MaterialLayer, type SceneLight, numericCssVars, readValue, resolveMaterial, sceneLayer, stackLayers } from "./material.js";
 import { MaterialTransition, type MaterialTransitionOptions } from "./material-transition.js";
 import { type GlassQuality, QualityMonitor, type ResolvedQuality, onGlassQualityChange, parseQuality, resolveQuality } from "./quality.js";
 import { type OpticsBinding, ReactiveOpticsController, readReactiveConfig } from "./reactive.js";
@@ -111,12 +111,15 @@ function tick(now: number) {
   if (again) wake();
 }
 
+const motionCssVars = motionKeys.map((key) => [key, `--glass-${key}`] as const);
+
 export function readMotion(element: HTMLElement, style?: CSSStyleDeclaration) {
   const cs = style ?? getComputedStyle(element);
   const motion: Partial<Motion> = {};
-  for (const key of motionKeys) {
+  for (let i = 0; i < motionCssVars.length; i++) {
+    const [key, cssVar] = motionCssVars[i];
     const attr = element.getAttribute(key);
-    const raw = attr !== null ? (attr === "" && key === "ripple" ? "1" : attr) : cs.getPropertyValue(`--glass-${key}`).trim();
+    const raw = attr !== null ? (attr === "" && key === "ripple" ? "1" : attr) : cs.getPropertyValue(cssVar).trim();
     if (raw) motion[key] = parseFloat(raw);
   }
   return motion;
@@ -623,8 +626,8 @@ export class GlassSurface {
 
   private readCssTokenSignature(style = getComputedStyle(this.host)) {
     let sig = `${style.getPropertyValue("--glass-theme")}|${style.getPropertyValue("--glass-material")}|${style.getPropertyValue("--glass-quality")}|${style.getPropertyValue("--glass-tint")}|${style.getPropertyValue("--glass-light-color")}|${style.getPropertyValue("--glass-text-color")}|${style.getPropertyValue("--glass-adaptation")}|${style.getPropertyValue("--glass-dispersion-mode")}`;
-    for (const key of numericKeys) sig += `|${style.getPropertyValue(`--glass-${kebab(key)}`)}`;
-    for (const key of motionKeys) sig += `|${style.getPropertyValue(`--glass-${key}`)}`;
+    for (let i = 0; i < numericCssVars.length; i++) sig += `|${style.getPropertyValue(numericCssVars[i][1])}`;
+    for (let i = 0; i < motionCssVars.length; i++) sig += `|${style.getPropertyValue(motionCssVars[i][1])}`;
     return sig;
   }
 
@@ -633,8 +636,9 @@ export class GlassSurface {
     const style = getComputedStyle(this.host);
     this.cssTokenSignature = this.readCssTokenSignature(style);
     const tokens: Record<string, unknown> = {};
-    for (const key of numericKeys) {
-      const value = style.getPropertyValue(`--glass-${kebab(key)}`);
+    for (let i = 0; i < numericCssVars.length; i++) {
+      const [key, cssVar] = numericCssVars[i];
+      const value = style.getPropertyValue(cssVar);
       if (value) tokens[key] = readValue(key, value);
     }
     const themeName = style.getPropertyValue("--glass-theme").trim() || style.getPropertyValue("--glass-material").trim();
@@ -921,7 +925,8 @@ export class GlassSurface {
         if (this.adaptationTarget?.base !== material || this.adaptationTarget.analysis !== analysis) this.adaptationTarget = { base: material, analysis, value: adaptiveMaterial(material, analysis, tint, material.foreground === "auto" ? null : resolveTint(material.foreground), this.moreContrast, this.reduceTransparency) };
         const result = this.adaptationTarget.value;
         target = { tint: result.tint, transparency: result.material.transparency, frost: result.material.frost, foreground: material.adaptation === "tint" ? baseAppearance.foreground : result.foreground };
-        this.host.dataset.glassContrast = result.contrast.toFixed(2);
+        const contrastStr = result.contrast.toFixed(2);
+        if (this.host.dataset.glassContrast !== contrastStr) this.host.dataset.glassContrast = contrastStr;
         const tone = analysis.dark ? "dark" : "light";
         if (this.host.dataset.glassTone !== tone) this.host.dataset.glassTone = tone;
       }
