@@ -249,16 +249,20 @@ test("frost=0 stays sharp in full adaptation, smooth adaptation avoids abrupt ju
 test("QualityMonitor adapts down on sustained slow frames and recovers on fast frames", () => {
   const monitor = new QualityMonitor();
   assert.equal(monitor.tier, "high");
-  // Ignores outlier spikes (> 250ms)
+  // Ignores outlier spikes (> 250ms) and brief spikes interspersed with normal frames
   assert.equal(monitor.sample(500), false);
   assert.equal(monitor.tier, "high");
-  // 19 slow work frames (> 12ms) stay high, 20th steps down to low
-  for (let i = 0; i < 19; i++) assert.equal(monitor.sample(16), false);
-  assert.equal(monitor.sample(16), true);
+  for (let i = 0; i < 40; i++) {
+    assert.equal(monitor.sample(i % 2 === 0 ? 22 : 10), false);
+  }
+  assert.equal(monitor.tier, "high");
+  // 29 slow work frames (> 18ms) stay high, 30th steps down to low
+  for (let i = 0; i < 29; i++) assert.equal(monitor.sample(22), false);
+  assert.equal(monitor.sample(22), true);
   assert.equal(monitor.tier, "low");
-  // 60 fast work frames (< 5ms) recover back to high
-  for (let i = 0; i < 59; i++) assert.equal(monitor.sample(3), false);
-  assert.equal(monitor.sample(3), true);
+  // 30 fast work frames (< 8ms) recover back to high
+  for (let i = 0; i < 29; i++) assert.equal(monitor.sample(5), false);
+  assert.equal(monitor.sample(5), true);
   assert.equal(monitor.tier, "high");
   assert.equal(resolveQuality("low", "high"), "low");
   assert.equal(resolveQuality("high", "low"), "high");

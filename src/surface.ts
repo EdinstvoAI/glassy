@@ -89,6 +89,24 @@ let mqMoreContrast: MediaQueryList | null = null;
 let mqReducedTransparency: MediaQueryList | null = null;
 let mqForcedColors: MediaQueryList | null = null;
 const qualityMonitor = new QualityMonitor();
+let qualityIdleTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearQualityIdleTimer() {
+  if (qualityIdleTimer !== null) {
+    clearTimeout(qualityIdleTimer);
+    qualityIdleTimer = null;
+  }
+}
+
+function scheduleQualityIdleRecovery() {
+  if (qualityMonitor.tier !== "low" || qualityIdleTimer !== null) return;
+  qualityIdleTimer = setTimeout(() => {
+    qualityIdleTimer = null;
+    if (qualityMonitor.tier !== "low") return;
+    qualityMonitor.reset();
+    for (const surface of surfaces) surface.syncQuality(true);
+  }, 1500);
+}
 
 function wake() {
   pending ||= requestAnimationFrame(tick);
@@ -105,10 +123,16 @@ function tick(now: number) {
   for (const surface of surfaces) surface.measure();
   let again = false;
   for (const surface of surfaces) again = surface.update(dt) || again;
-  if (again && qualityMonitor.sample(performance.now() - workStart)) {
-    for (const surface of surfaces) surface.syncQuality();
+  if (again) {
+    clearQualityIdleTimer();
+    if (qualityMonitor.sample(performance.now() - workStart)) {
+      const recovering = qualityMonitor.tier === "high";
+      for (const surface of surfaces) surface.syncQuality(recovering);
+    }
+    wake();
+  } else if (qualityMonitor.tier === "low") {
+    scheduleQualityIdleRecovery();
   }
-  if (again) wake();
 }
 
 const motionCssVars = motionKeys.map((key) => [key, `--glass-${key}`] as const);
@@ -170,6 +194,11 @@ function listen() {
   onGlassThemeChange(restyleAll);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
+    clearQualityIdleTimer();
+    if (qualityMonitor.tier === "low") {
+      qualityMonitor.reset();
+      for (const surface of surfaces) surface.syncQuality(true);
+    }
     for (const surface of surfaces) surface.onPageVisible();
   });
   Renderer.onContextChange = () => {
@@ -617,8 +646,8 @@ export class GlassSurface {
     wake();
   }
 
-  syncQuality() {
-    if (!this.connected || (!this.moving && !this.live)) return;
+  syncQuality(allowIdle = false) {
+    if (!this.connected || (!allowIdle && !this.moving && !this.live)) return;
     const raw = this.options.quality ?? parseQuality(getComputedStyle(this.host).getPropertyValue("--glass-quality").trim());
     const next = resolveQuality(raw, qualityMonitor.tier);
     if (next !== this.qualityTier) this.restyle();
