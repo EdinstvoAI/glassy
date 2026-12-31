@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cornerRadius, fitBox, lightVector, softPeak, uvTransform } from "../dist/geometry.js";
 import { Spring, getMotionTempo, motionDefaults, resolveMotion, setMotionTempo } from "../dist/interaction.js";
-import { defaults, numericKeys, parseVariant, ranges, readValue, resolveMaterial, sceneLayer, stackLayers, variantPresets } from "../dist/material.js";
+import { computeCssFallbackVars, defaults, numericKeys, parseVariant, ranges, readValue, resolveMaterial, sceneLayer, stackLayers, variantPresets } from "../dist/material.js";
 import { adaptiveMaterial, contrast, luminance } from "../dist/adaptation.js";
 import { resolveGeometry } from "../dist/geometry.js";
 import { distanceTransform } from "../dist/distance-field.js";
@@ -286,6 +286,23 @@ test("variantPresets resolve within valid ranges and parseVariant validates name
   }
   assert.equal(parseVariant("invalid"), undefined);
   assert.equal(parseVariant(null), undefined);
+});
+
+test("computeCssFallbackVars mirrors WebGL material properties into CSS fallback tokens", () => {
+  const clear = computeCssFallbackVars(resolveMaterial({ frost: 0, transparency: 1, shadow: 0, strokeThickness: 0 }), [1, 1, 1], [1, 1, 1]);
+  assert.equal(clear["--_glass-fb-blur"], "0.0px");
+  assert.equal(clear["--_glass-fb-shadow"], "none");
+  assert.equal(clear["--_glass-fb-edge-w"], "0.00px");
+
+  const obsidian = computeCssFallbackVars(
+    resolveMaterial({ frost: 0.6, transparency: 0.78, lightAngle: 45, shadow: 0.5, strokeThickness: 1.5 }),
+    [0.06, 0.09, 0.16],
+    [0.8, 0.9, 1],
+  );
+  assert.ok(parseFloat(obsidian["--_glass-fb-blur"]) > 10);
+  assert.ok(obsidian["--_glass-fb-bg"].startsWith("rgb(15 23 41 / "));
+  assert.ok(obsidian["--_glass-fb-sheen"].includes("225deg"));
+  assert.notEqual(obsidian["--_glass-fb-shadow"], "none");
 });
 
 test("MaterialTransition interpolates smoothly, clamps spring overshoot, and supports mid-flight retargeting", async () => {

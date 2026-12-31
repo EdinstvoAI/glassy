@@ -214,3 +214,56 @@ export const kebab = (key: string) => key.replace(/[A-Z]/g, (c) => `-${c.toLower
 export const numericCssVars: readonly (readonly [NumericKey, string])[] = numericKeys.map(
   (key) => [key, `--glass-${kebab(key)}`] as const,
 );
+
+export interface CssFallbackVars {
+  "--_glass-fb-bg": string;
+  "--_glass-fb-sheen": string;
+  "--_glass-fb-blur": string;
+  "--_glass-fb-saturate": string;
+  "--_glass-fb-brightness": string;
+  "--_glass-fb-highlight": string;
+  "--_glass-fb-edge": string;
+  "--_glass-fb-edge-w": string;
+  "--_glass-fb-shadow": string;
+}
+
+/** Projects a resolved WebGL Material + tint/light colors into matching CSS fallback variables. */
+export function computeCssFallbackVars(
+  material: Material,
+  tint: readonly [number, number, number],
+  lightColor: readonly [number, number, number],
+): CssFallbackVars {
+  const tr = Math.round(Math.max(0, Math.min(1, tint[0])) * 255);
+  const tg = Math.round(Math.max(0, Math.min(1, tint[1])) * 255);
+  const tb = Math.round(Math.max(0, Math.min(1, tint[2])) * 255);
+  const lr = Math.round(Math.max(0, Math.min(1, lightColor[0])) * 255);
+  const lg = Math.round(Math.max(0, Math.min(1, lightColor[1])) * 255);
+  const lb = Math.round(Math.max(0, Math.min(1, lightColor[2])) * 255);
+
+  const blurPx = material.frost <= 0.001 ? 0 : material.frost * material.frost * 22 + material.frost * 8;
+  const opacityBase = (1 - material.transparency) + material.frost * 0.22 + (material.frost <= 0.001 ? 0.04 : 0.12);
+  const bgAlpha = Math.max(0.03, Math.min(0.92, opacityBase));
+  const sheenAngle = ((material.lightAngle + 180) % 360 + 360) % 360;
+  const sheenTop = Math.min(0.65, (0.08 + material.light * 0.42 + material.glint * 0.18));
+  const sheenMid = sheenTop * 0.26;
+  const hiAlpha = Math.min(0.88, 0.12 + material.glint * 0.55 + material.rim * 0.45);
+  const edgeAlpha = material.strokeThickness <= 0.01 ? 0 : Math.min(0.75, 0.1 + material.rim * 0.6 + material.light * 0.2);
+  const edgeW = material.strokeThickness <= 0.01 ? 0 : Math.max(0.5, Math.min(4, material.strokeThickness * 0.75));
+  const saturate = 1 + material.refraction * 0.35 + material.frost * 0.25;
+  const brightness = 1 + material.lift * 0.25;
+  const shadow = material.shadow <= 0.01
+    ? "none"
+    : `0 1px 2px rgb(0 0 0 / ${(material.shadow * 0.28).toFixed(2)}), 0 12px 32px -4px rgb(0 0 0 / ${(material.shadow * 0.62).toFixed(2)})`;
+
+  return {
+    "--_glass-fb-bg": `rgb(${tr} ${tg} ${tb} / ${bgAlpha.toFixed(3)})`,
+    "--_glass-fb-sheen": `linear-gradient(${sheenAngle.toFixed(0)}deg, rgb(${lr} ${lg} ${lb} / ${sheenTop.toFixed(3)}) 0%, rgb(${lr} ${lg} ${lb} / ${sheenMid.toFixed(3)}) 42%, rgb(${lr} ${lg} ${lb} / 0) 100%)`,
+    "--_glass-fb-blur": `${blurPx.toFixed(1)}px`,
+    "--_glass-fb-saturate": saturate.toFixed(2),
+    "--_glass-fb-brightness": brightness.toFixed(2),
+    "--_glass-fb-highlight": `rgb(${lr} ${lg} ${lb} / ${hiAlpha.toFixed(3)})`,
+    "--_glass-fb-edge": `rgb(${lr} ${lg} ${lb} / ${edgeAlpha.toFixed(3)})`,
+    "--_glass-fb-edge-w": `${edgeW.toFixed(2)}px`,
+    "--_glass-fb-shadow": shadow,
+  };
+}

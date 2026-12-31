@@ -7,7 +7,7 @@ import { ClickEffectController, type ClickEffectConfig, type ClickEffectKind, re
 import { cornerRadius, lightVector, softPeak, uvTransform, readGeometry, shapeCodes, type GeometryLayer } from "./geometry.js";
 import { GeometryAtlas } from "./distance-field.js";
 import { type Motion, type MotionTempo, Shape, type ShapeBox, Spring, motionKeys, resolveMotion, still } from "./interaction.js";
-import { type GlassVariant, type Material, type MaterialLayer, type SceneLight, numericCssVars, parseVariant, readValue, resolveMaterial, sceneLayer, stackLayers, variantPresets } from "./material.js";
+import { type GlassVariant, type Material, type MaterialLayer, type SceneLight, computeCssFallbackVars, numericCssVars, parseVariant, readValue, resolveMaterial, sceneLayer, stackLayers, variantPresets } from "./material.js";
 import { MaterialTransition, type MaterialTransitionOptions } from "./material-transition.js";
 import { type GlassQuality, QualityMonitor, type ResolvedQuality, onGlassQualityChange, parseQuality, resolveQuality } from "./quality.js";
 import { type OpticsBinding, ReactiveOpticsController, readReactiveConfig } from "./reactive.js";
@@ -418,6 +418,7 @@ export class GlassSurface {
     this.analyzer?.destroy(); this.analyzer = null;
     this.host.style.removeProperty("--glass-foreground");
     this.host.style.removeProperty("--glass-ink");
+    this.clearCssFallbackVars();
     delete this.host.dataset.glassContrast;
     releaseBackdrop(this.backdropReady);
     if (this.stack) {
@@ -849,6 +850,7 @@ export class GlassSurface {
       shape.geometry = readGeometry(element, this.options.geometry);
       shape.aspect = element.offsetWidth / Math.max(1, element.offsetHeight);
     }
+    if (this.host.dataset.engine !== "webgl") this.syncCssFallbackVars();
     this.invalidate();
   }
 
@@ -1302,10 +1304,31 @@ export class GlassSurface {
     }
   }
 
+  private syncCssFallbackVars() {
+    if (this.forcedColors) return;
+    const vars = computeCssFallbackVars(this.material, this.tint, this.lightColor);
+    const s = this.host.style;
+    for (const [k, v] of Object.entries(vars)) {
+      if (s.getPropertyValue(k) !== v) s.setProperty(k, v);
+    }
+  }
+
+  private clearCssFallbackVars() {
+    const s = this.host.style;
+    for (const k of ["--_glass-fb-bg", "--_glass-fb-sheen", "--_glass-fb-blur", "--_glass-fb-saturate", "--_glass-fb-brightness", "--_glass-fb-highlight", "--_glass-fb-edge", "--_glass-fb-edge-w", "--_glass-fb-shadow"]) {
+      s.removeProperty(k);
+    }
+  }
+
   private setEngine(engine: "webgl" | "css") {
     this.diagnostic("engine", engine);
-    if (engine === "webgl") this.host.dataset.glassReady = "";
-    else delete this.host.dataset.glassReady;
+    if (engine === "webgl") {
+      this.host.dataset.glassReady = "";
+      this.clearCssFallbackVars();
+    } else {
+      delete this.host.dataset.glassReady;
+      this.syncCssFallbackVars();
+    }
     for (const element of this.shapes.keys()) {
       if (element.dataset.engine !== engine) element.dataset.engine = engine;
       if (engine === "webgl") element.dataset.glassReady = "";
