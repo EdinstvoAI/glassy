@@ -244,15 +244,16 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
     return live.length ? live : all;
   };
 
+  const prevEngineAttr = new WeakMap<EdinstvoGlass, string | null>();
   const applyFallbackPreview = (el: EdinstvoGlass, active: boolean) => {
-    const canvas = el.shadowRoot?.querySelector("canvas");
     if (active) {
-      el.dataset.engine = "css";
-      delete el.dataset.glassReady;
-      if (canvas) canvas.hidden = true;
-    } else {
-      if (canvas) canvas.hidden = false;
-      el.invalidate();
+      if (!prevEngineAttr.has(el)) prevEngineAttr.set(el, el.getAttribute("engine"));
+      el.setAttribute("engine", "css");
+    } else if (prevEngineAttr.has(el)) {
+      const prev = prevEngineAttr.get(el);
+      prevEngineAttr.delete(el);
+      if (prev === null || prev === undefined) el.removeAttribute("engine");
+      else el.setAttribute("engine", prev);
     }
   };
 

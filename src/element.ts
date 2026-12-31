@@ -1,7 +1,7 @@
 import type { GlassSource } from "./backdrop.js";
 import type { ClickEffectKind } from "./effects.js";
 import { motionKeys } from "./interaction.js";
-import { type GlassVariant, type MaterialLayer, kebab, numericKeys, parseVariant, readValue, stackLayers, variantPresets } from "./material.js";
+import { type GlassVariant, type MaterialLayer, kebab, numericKeys, parseVariant, readValue, stackLayers } from "./material.js";
 import type { MaterialTransitionOptions } from "./material-transition.js";
 import { parseQuality } from "./quality.js";
 import type { OpticsBinding } from "./reactive.js";
@@ -208,8 +208,8 @@ export class EdinstvoGlass extends Base {
     return this.surface.hide();
   }
 
-  whenReady() {
-    return this.surface.whenReady();
+  whenReady(): Promise<"webgl" | "css"> {
+    return this.group ? this.group.whenReady() : this.surface.whenReady();
   }
 
   refresh() {
@@ -219,13 +219,15 @@ export class EdinstvoGlass extends Base {
   /** Smoothly glides this glass element (e.g. a sliding tab indicator) to match a target element's bounds. */
   snapTo(target: Element | null, options?: { inset?: number }) {
     if (!target) return false;
-    const parent = (this.offsetParent as Element | null) ?? this.parentElement;
+    const parent = (this.offsetParent as HTMLElement | null) ?? this.parentElement;
     if (!parent) return false;
     const tRect = target.getBoundingClientRect();
     const pRect = parent.getBoundingClientRect();
     const inset = options?.inset ?? 0;
-    this.style.left = `${tRect.left - pRect.left + inset}px`;
-    this.style.top = `${tRect.top - pRect.top + inset}px`;
+    const x = tRect.left - pRect.left - parent.clientLeft + parent.scrollLeft + inset;
+    const y = tRect.top - pRect.top - parent.clientTop + parent.scrollTop + inset;
+    this.style.left = `${x}px`;
+    this.style.top = `${y}px`;
     this.style.width = `${Math.max(0, tRect.width - inset * 2)}px`;
     this.style.height = `${Math.max(0, tRect.height - inset * 2)}px`;
     if (this.group) this.group.refresh();
@@ -318,7 +320,7 @@ export class EdinstvoGlass extends Base {
     if (layer !== null) this.style.zIndex = layer;
     this.surface.set({
       material: this.composeMaterial(),
-      variant: parseVariant(this.getAttribute("variant")),
+      variant: parseVariant(this.getAttribute("variant")) ?? this.defaultVariant,
       engine: parseEngineMode(this.getAttribute("engine")),
       geometry: readGeometry(this),
       motion: this.parentGroup ? readMotion(this.parentGroup) : undefined,
@@ -351,6 +353,10 @@ export class EdinstvoGlass extends Base {
   }
 
   protected get defaultMaterialLayer(): MaterialLayer | undefined {
+    return undefined;
+  }
+
+  protected get defaultVariant(): GlassVariant | undefined {
     return undefined;
   }
 }
@@ -409,18 +415,19 @@ export function defineGlass(tag = "edinstvo-glass", options?: DefineGlassOptions
     throw new Error(`@edinstvo/glass: invalid custom element tag "${tag}".`);
   }
   const resolveDefault = () => stackLayers(
-    options?.variant ? variantPresets[options.variant]?.material : undefined,
     getGlassTheme(options?.theme),
     options?.material,
   );
   if (!customElements.get(`${tag}-group`)) {
     customElements.define(`${tag}-group`, class extends EdinstvoGlassGroup {
       protected get defaultMaterialLayer() { return resolveDefault(); }
+      protected get defaultVariant() { return options?.variant; }
     });
   }
   if (!customElements.get(tag)) {
     customElements.define(tag, class extends EdinstvoGlass {
       protected get defaultMaterialLayer() { return resolveDefault(); }
+      protected get defaultVariant() { return options?.variant; }
     });
   }
 }

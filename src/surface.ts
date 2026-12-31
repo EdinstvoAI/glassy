@@ -235,7 +235,7 @@ export class GlassSurface {
     if (!entry) return;
     this.visible = entry.isIntersecting;
     if (this.visible) {
-      if (this.failed && !this.forcedColors) this.recover(true);
+      if (this.failed && !this.forcedColors && !this.forceCssEngine) this.recover(true);
       else this.invalidate();
     } else {
       this.clearRecoveryTimer();
@@ -253,7 +253,7 @@ export class GlassSurface {
   private live = false;
   private connected = false;
   private failed = false;
-  private fallbackKind: "none" | "waiting" | "transient" | "forced-colors" | "no-webgl" = "none";
+  private fallbackKind: "none" | "waiting" | "transient" | "forced-colors" | "css" | "no-webgl" = "none";
   private recoveryTimer: ReturnType<typeof setTimeout> | null = null;
   private recoveryAttempts = 0;
   private lastRecoveryNudgeAt = 0;
@@ -262,6 +262,7 @@ export class GlassSurface {
   private cachedBackdropRectKey = "";
   private backdropDirty = true;
   private readonly backdropReady = () => {
+    if (this.forcedColors || this.forceCssEngine) return;
     this.clearRecoveryTimer();
     this.failed = false;
     this.backdropDirty = true;
@@ -290,6 +291,7 @@ export class GlassSurface {
   private forcedColors = false;
   private forceCssEngine = false;
   private disabled = false;
+  private writingInternalStyle = false;
   private stateObserver: MutationObserver | null = null;
   private readySettled: "webgl" | "css" | null = null;
   private readyResolvers: ((engine: "webgl" | "css") => void)[] = [];
@@ -324,7 +326,7 @@ export class GlassSurface {
   private effectParamsBuf: [number, number, number, number] = [0, 0, 0, 0];
   private lightDirBuf: [number, number] = [0, 0];
   private readonly checkCssTokens = () => {
-    if (!this.connected) return;
+    if (!this.connected || this.writingInternalStyle) return;
     const isDisabled = this.host.hasAttribute("disabled") || this.host.getAttribute("aria-disabled") === "true";
     const sig = this.readCssTokenSignature();
     if (sig !== this.cssTokenSignature || isDisabled !== this.disabled) this.restyle();
@@ -362,6 +364,7 @@ export class GlassSurface {
 
   constructor(private host: HTMLElement, private canvas: HTMLCanvasElement, private options: GlassOptions = {}, private group = false) {
     this.context = canvas.getContext("2d")!;
+    this.context.globalCompositeOperation = "copy";
     this.reactiveOptics = new ReactiveOpticsController(host, () => this.invalidate());
   }
 
@@ -561,6 +564,7 @@ export class GlassSurface {
   }
 
   toggleEffect(options?: { x?: number; y?: number; effect?: ClickEffectKind }) {
+    if (this.disabled) return false;
     const { x, y } = this.effectOrigin(options);
     const active = this.clickEffect.toggle(x, y, options?.effect, this.reduced);
     this.syncEffectState();
@@ -635,11 +639,25 @@ export class GlassSurface {
     this.settle = null;
   }
 
+  private setHostStyle(prop: string, value: string) {
+    if (this.host.style.getPropertyValue(prop) === value) return;
+    this.writingInternalStyle = true;
+    this.host.style.setProperty(prop, value);
+    this.writingInternalStyle = false;
+  }
+
+  private removeHostStyle(prop: string) {
+    if (!this.host.style.getPropertyValue(prop)) return;
+    this.writingInternalStyle = true;
+    this.host.style.removeProperty(prop);
+    this.writingInternalStyle = false;
+  }
+
   private applyAppearance() {
     const hidden = this.appear.settled && this.appear.target === 0;
     this.host.toggleAttribute("data-glass-hidden", hidden);
     const visibility = appearanceRamp(this.appear.value, 0.24).toFixed(3);
-    if (this.host.style.getPropertyValue("--glass-visibility") !== visibility) this.host.style.setProperty("--glass-visibility", visibility);
+    this.setHostStyle("--glass-visibility", visibility);
   }
 
   private finishAppearance() {
@@ -678,7 +696,7 @@ export class GlassSurface {
   }
 
   recover(forceCapture = false) {
-    if (!this.connected || this.forcedColors) return;
+    if (!this.connected || this.forcedColors || this.forceCssEngine) return;
     this.clearRecoveryTimer();
     this.recoveryAttempts = 0;
     this.failed = false;
@@ -689,10 +707,11 @@ export class GlassSurface {
   }
 
   onPageVisible() {
-    if (this.failed && !this.forcedColors && this.visible) this.recover(true);
+    if (this.failed && !this.forcedColors && !this.forceCssEngine && this.visible) this.recover(true);
   }
 
   retry() {
+    if (this.forcedColors || this.forceCssEngine) return;
     this.clearRecoveryTimer();
     this.recoveryAttempts = 0;
     this.retryCapture = true;
@@ -700,10 +719,10 @@ export class GlassSurface {
   }
 
   nudge() {
-    if (this.forcedColors) return;
+    if (this.forcedColors || this.forceCssEngine) return;
     this.backdropDirty = true;
     if (this.failed) {
-      if (this.fallbackKind === "no-webgl" || this.fallbackKind === "forced-colors") return;
+      if (this.fallbackKind === "no-webgl" || this.fallbackKind === "forced-colors" || this.fallbackKind === "css") return;
       const now = performance.now();
       if (now - this.lastRecoveryNudgeAt < 300) return;
       this.lastRecoveryNudgeAt = now;
@@ -758,7 +777,7 @@ export class GlassSurface {
   }
 
   private readCssTokenSignature(style = getComputedStyle(this.host)) {
-    let sig = `${style.getPropertyValue("--glass-theme")}|${style.getPropertyValue("--glass-variant")}|${style.getPropertyValue("--glass-material")}|${style.getPropertyValue("--glass-quality")}|${style.getPropertyValue("--glass-tint")}|${style.getPropertyValue("--glass-light-color")}|${style.getPropertyValue("--glass-text-color")}|${style.getPropertyValue("--glass-adaptation")}|${style.getPropertyValue("--glass-dispersion-mode")}`;
+    let sig = `${style.getPropertyValue("--glass-theme")}|${style.getPropertyValue("--glass-variant")}|${style.getPropertyValue("--glass-engine")}|${style.getPropertyValue("--glass-material")}|${style.getPropertyValue("--glass-quality")}|${style.getPropertyValue("--glass-tint")}|${style.getPropertyValue("--glass-light-color")}|${style.getPropertyValue("--glass-text-color")}|${style.getPropertyValue("--glass-adaptation")}|${style.getPropertyValue("--glass-dispersion-mode")}`;
     for (let i = 0; i < numericCssVars.length; i++) sig += `|${style.getPropertyValue(numericCssVars[i][1])}`;
     for (let i = 0; i < motionCssVars.length; i++) sig += `|${style.getPropertyValue(motionCssVars[i][1])}`;
     return sig;
@@ -812,7 +831,7 @@ export class GlassSurface {
     this.forcedColors = forcedColors;
     this.forceCssEngine = forceCss;
     if (forcedColors) this.fallBack("Forced colors are active.", "forced-colors");
-    else if (forceCss) this.fallBack("CSS engine requested.", "forced-colors");
+    else if (forceCss) this.fallBack("CSS engine requested.", "css");
     else if (this.failed && this.fallbackKind === "transient") {
       this.clearRecoveryTimer();
       this.recoveryAttempts = 0;
@@ -881,7 +900,7 @@ export class GlassSurface {
   measure() {
     this.measuredHostRect = null;
     this.measuredShapeRects.clear();
-    if (!this.visible || this.forcedColors || this.failed) return;
+    if (!this.visible || this.forcedColors || this.forceCssEngine || this.failed) return;
     if (!this.forced && !this.moved && !this.live && !this.moving) return;
     const hostRect = this.host.getBoundingClientRect();
     this.measuredHostRect = hostRect;
@@ -891,7 +910,7 @@ export class GlassSurface {
   }
 
   update(dt: number) {
-    if (!this.visible || this.forcedColors || this.failed) return false;
+    if (!this.visible || this.forcedColors || this.forceCssEngine || this.failed) return false;
     if (!this.forced && !this.moved && !this.live && !this.moving) return false;
 
     if (!Renderer.shared) {
@@ -1118,8 +1137,8 @@ export class GlassSurface {
       const fg = `rgb(${Math.round(fr * 255)} ${Math.round(fgC * 255)} ${Math.round(fb * 255)})`;
       if (fg !== this.lastForeground) {
         this.lastForeground = fg;
-        this.host.style.setProperty("--glass-foreground", fg);
-        this.host.style.setProperty("--glass-ink", fg);
+        this.setHostStyle("--glass-foreground", fg);
+        this.setHostStyle("--glass-ink", fg);
       }
       this.host.toggleAttribute("data-glass-adapting", this.adaptationTransition.moving);
       if (!adaptive && !this.adaptationTransition.moving) {
@@ -1127,8 +1146,8 @@ export class GlassSurface {
         this.lastForeground = "";
         delete this.host.dataset.glassTone;
         if (material.foreground === "auto") {
-          this.host.style.removeProperty("--glass-foreground");
-          this.host.style.removeProperty("--glass-ink");
+          this.removeHostStyle("--glass-foreground");
+          this.removeHostStyle("--glass-ink");
         }
       }
     }
@@ -1137,6 +1156,7 @@ export class GlassSurface {
     if (this.canvas.width !== canvasW || this.canvas.height !== canvasH) {
       this.canvas.width = canvasW;
       this.canvas.height = canvasH;
+      this.context.globalCompositeOperation = "copy";
     }
     const cssLeft = left - rect.left;
     const cssTop = top - rect.top;
@@ -1322,17 +1342,21 @@ export class GlassSurface {
   private syncCssFallbackVars() {
     if (this.forcedColors) return;
     const vars = computeCssFallbackVars(this.material, this.tint, this.lightColor);
+    this.writingInternalStyle = true;
     const s = this.host.style;
     for (const [k, v] of Object.entries(vars)) {
       if (s.getPropertyValue(k) !== v) s.setProperty(k, v);
     }
+    this.writingInternalStyle = false;
   }
 
   private clearCssFallbackVars() {
+    this.writingInternalStyle = true;
     const s = this.host.style;
     for (const k of ["--_glass-fb-bg", "--_glass-fb-sheen", "--_glass-fb-blur", "--_glass-fb-saturate", "--_glass-fb-brightness", "--_glass-fb-highlight", "--_glass-fb-edge", "--_glass-fb-edge-w", "--_glass-fb-shadow"]) {
       s.removeProperty(k);
     }
+    this.writingInternalStyle = false;
   }
 
   private setEngine(engine: "webgl" | "css") {
@@ -1352,7 +1376,7 @@ export class GlassSurface {
     this.canvas.hidden = engine === "css";
   }
 
-  private fallBack(reason: string, kind: "waiting" | "transient" | "forced-colors" | "no-webgl" = "transient") {
+  private fallBack(reason: string, kind: "waiting" | "transient" | "forced-colors" | "css" | "no-webgl" = "transient") {
     this.failed = true;
     this.fallbackKind = kind;
     this.cachedBackdrop = null;

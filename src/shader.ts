@@ -277,8 +277,9 @@ void main() {
   bool hasClickEffect = uEffect.z > 0.001 && uEffect.w > 0.001 && uEffectParams.x > 0.5;
   bool envNearEdge = uEnvLight > 0.001 && f.y < 42.0 * uDpr;
 
-  // Fast path for flat interior pixels well inside the bevel & shoulder zone (f.y >= max(band, 18px))
-  if (s <= 0.0001 && f.y >= 18.0 * uDpr && uFlow <= 0.0 && uRipple.w <= 0.001 && !envNearEdge && !hasClickEffect && uQualityPulse <= 0.001 && uReflection <= 0.001 && uDispersion <= 0.001 && uDiagnostic == 0) {
+  // Fast path for flat interior pixels well inside the bevel & shoulder zone (handles constant-normal F0 Fresnel analytically!)
+  bool flatDispersionTiny = uDispersion <= 0.001 || dot(radialMag, radialMag) * uDispersion * uDispersion * 0.04 < 0.04;
+  if (s <= 0.0001 && f.y >= 18.0 * uDpr && uFlow <= 0.0 && uRipple.w <= 0.001 && !envNearEdge && !hasClickEffect && uQualityPulse <= 0.001 && flatDispersionTiny && uDiagnostic == 0) {
     vec2 shift = radialMag - fromTouch * touch * 0.12;
     vec2 at = px + shift;
     // Never call dFdx/dFdy inside non-uniform control flow (causes 2x2 quad-boundary seams!)
@@ -301,6 +302,16 @@ void main() {
     float topSheen = (1.0 - smoothstep(-0.95, 0.25, centered.y)) * 0.04 * uLight * uLensing;
     float highlight = pow(0.92387953, mix(48.0, 12.0, uLightSoftness));
     col = screenBlend(col, uLightColor * (topSheen + edgeLight * uGlint * uLight * highlight * 0.72 * (1.0 - uLightDiffusion * 0.5)));
+
+    // Analytical normal-incidence dielectric Fresnel (n = (0,0,1)) so default/preset reflection still hits the fast path seamlessly
+    float envStrength = max(uReflection, 0.18 * uLight * uLensing);
+    if (envStrength > 0.0 && uIor > 1.00001) {
+      float f0Root = (uIor - 1.0) / (uIor + 1.0);
+      float f0 = f0Root * f0Root;
+      vec3 around = textureLod(uBackdrop, toUv(px), haloLod * uFrost * 0.65).rgb;
+      vec3 mirrored = clamp(around * mix(vec3(1.0), uLightColor, 0.45) * (0.85 + uLight * 0.2), 0.0, 1.0);
+      col = mix(col, mirrored, clamp(envStrength * f0, 0.0, 0.85));
+    }
 
     float glowLift = clamp(touch * 0.65 + shapeMat.a * 0.35, 0.0, 1.2);
     if (glowLift > 0.001) {

@@ -505,8 +505,7 @@ export class Renderer {
     this.set1f(u.uLift, m.lift);
     this.set1f(u.uShadow, m.shadow);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    // ── the drawing buffer is only valid until this task ends, so copy out right here
-    job.target.clearRect(0, 0, width, height);
+    // ── the drawing buffer is only valid until this task ends, so copy out right here (globalCompositeOperation="copy" avoids clearRect + alpha-blend)
     job.target.drawImage(canvas, 0, 0, width, height, 0, 0, width, height);
   }
 }
