@@ -16,11 +16,16 @@ export interface Backdrop {
 }
 
 const viewport = (): Box => ({ x: 0, y: 0, w: innerWidth, h: innerHeight });
+const MAX_BACKDROP_CACHE = 64;
 const images = new Map<string, HTMLImageElement>();
 const solids = new Map<string, HTMLCanvasElement>();
 const imageVersions = new WeakMap<HTMLImageElement, number>();
 let nextImageVersion = 1;
 const mediaCleanups = new WeakMap<() => void, Map<EventTarget, () => void>>();
+let solidDisposer: ((canvas: HTMLCanvasElement) => void) | null = null;
+export function setBackdropCanvasDisposer(fn: ((canvas: HTMLCanvasElement) => void) | null) {
+  solidDisposer = fn;
+}
 
 function bumpImageVersion(image: HTMLImageElement) {
   const next = nextImageVersion++;
@@ -36,6 +41,13 @@ function watchMedia(image: GlassImage, onReady: () => void) {
     mediaCleanups.set(onReady, perTarget);
   }
   if (perTarget.has(image)) return;
+  // Detach stale listeners from previously discovered media elements to prevent listener accumulation
+  for (const [prev, cleanup] of perTarget) {
+    if (prev !== image) {
+      cleanup();
+      perTarget.delete(prev);
+    }
+  }
   if (image instanceof HTMLImageElement) {
     const onLoad = () => {
       bumpImageVersion(image);
@@ -73,13 +85,25 @@ function naturalSize(image: GlassImage): [number, number] {
 
 function solid(color: string): Backdrop {
   let canvas = solids.get(color);
-  if (!canvas) {
+  if (canvas) {
+    solids.delete(color);
+    solids.set(color, canvas);
+  } else {
     canvas = document.createElement("canvas");
     canvas.width = canvas.height = 1;
     const context = canvas.getContext("2d")!;
     context.fillStyle = color;
     context.fillRect(0, 0, 1, 1);
     solids.set(color, canvas);
+    if (solids.size > MAX_BACKDROP_CACHE) {
+      const oldestKey = solids.keys().next().value!;
+      const evicted = solids.get(oldestKey);
+      solids.delete(oldestKey);
+      if (evicted) {
+        solidDisposer?.(evicted);
+        evicted.width = evicted.height = 0;
+      }
+    }
   }
   return { kind: "solid", image: canvas, width: 1, height: 1, map: viewport(), live: false };
 }
@@ -105,11 +129,19 @@ function fromImage(image: GlassImage, onReady: () => void): Backdrop | null {
 
 function loadImage(url: string) {
   let image = images.get(url);
-  if (!image) {
+  if (image && image.complete && !image.naturalWidth) {
+    images.delete(url);
+    image = undefined;
+  }
+  if (image) {
+    images.delete(url);
+    images.set(url, image);
+  } else {
     image = new Image();
     image.crossOrigin = "anonymous";
     image.src = url;
     images.set(url, image);
+    if (images.size > MAX_BACKDROP_CACHE) images.delete(images.keys().next().value!);
   }
   return image;
 }

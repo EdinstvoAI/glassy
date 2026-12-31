@@ -228,7 +228,7 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
   let timer = 0;
 
   const getAll = () => {
-    const items = [...document.querySelectorAll("edinstvo-glass, edinstvo-glass-group")].filter(isInspectable);
+    const items = [...document.querySelectorAll("[data-engine], [data-glass-group]")].filter(isInspectable);
     items.sort((a, b) => {
       const la = a.inspect().layer;
       const lb = b.inspect().layer;
@@ -469,8 +469,8 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
           .map((el, i) => {
             const st = el.inspect();
             const er = el.getBoundingClientRect();
-            const isGroup = el.tagName.toLowerCase().includes("group");
-            const isNested = Boolean(el.parentElement?.closest("edinstvo-glass-group"));
+            const isGroup = el.hasAttribute("data-glass-group") || el.tagName.toLowerCase().includes("group");
+            const isNested = Boolean(el.parentElement?.closest("[data-glass-group]"));
             const rel = primary && selRect && el !== primary && overlapsRect(er, selRect) ? (i < selIndex ? "↑ " : "↓ ") : "";
             return `<button class="layer-row${selection.has(el) ? " active" : ""}" data-select="${i}">
               <span class="layer-left">
@@ -648,7 +648,7 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
     for (const node of under) {
       if (node === host || host.contains(node)) return null;
       if (isInspectable(node)) return node;
-      const closest = node.closest("edinstvo-glass, edinstvo-glass-group");
+      const closest = node.closest("[data-engine], [data-glass-group]");
       if (isInspectable(closest)) return closest;
     }
     return null;

@@ -31,3 +31,8 @@ test("custom glass themes register, resolve, export/import, and set globally", (
   assert.equal(getGlassTheme("obsidian")?.envLight, 0.85);
   deleteGlassTheme("obsidian");
 });
+
+test("importGlassThemes is atomic when a later entry is invalid", () => {
+  assert.throws(() => importGlassThemes(`{"valid-one":{"frost":0.2},"${"x".repeat(65)}":{"frost":0.3}}`));
+  assert.equal(getGlassTheme("valid-one"), undefined);
+});

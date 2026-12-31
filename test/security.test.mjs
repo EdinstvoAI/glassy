@@ -11,6 +11,10 @@ import {
   setGlassTheme,
 } from "../dist/themes.js";
 import { ClickEffectController } from "../dist/effects.js";
+import { Spring } from "../dist/interaction.js";
+import { MaterialTransition } from "../dist/material-transition.js";
+import { softPeak } from "../dist/geometry.js";
+import { fragment } from "../dist/shader.js";
 
 test("themes reject prototype pollution keys and sanitize unknown/non-finite fields", () => {
   for (const bad of ["__proto__", "constructor", "prototype", "toString", "", "   ", "a".repeat(65)]) {
@@ -66,4 +70,21 @@ test("ClickEffectController handles extreme/invalid durations and coordinates sa
   ctrl.step(0.016);
   const u = ctrl.uniforms();
   assert.ok(u && Number.isFinite(u.progress));
+});
+
+test("Spring snaps sub-threshold targets, MaterialTransition handles NaN duration, and softPeak handles zero", () => {
+  const s = new Spring(2000, 190, 15);
+  s.target = 2000.4;
+  s.step(0.016);
+  assert.equal(s.value, 2000.4);
+
+  const snap = { material: resolveMaterial(), tint: [1, 1, 1], lightColor: [1, 1, 1] };
+  const mt = new MaterialTransition(snap);
+  mt.start(snap, { ...snap, material: resolveMaterial({ frost: 0.9 }) }, { duration: Number.NaN });
+  assert.equal(mt.moving, false);
+  assert.equal(mt.value.material.frost, 0.9);
+
+  assert.equal(Number.isFinite(softPeak(0, 0, 0)), true);
+  assert.ok(fragment.includes("uniform float uQuality;"));
+  assert.ok(fragment.includes("uniform float uQualityPulse;"));
 });

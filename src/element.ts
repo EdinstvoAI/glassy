@@ -120,8 +120,16 @@ export class EdinstvoGlass extends Base {
     content.className = "content";
     content.setAttribute("part", "content");
     content.append(document.createElement("slot"));
+    let adopted = false;
     if (sheet && "adoptedStyleSheets" in root) {
-      root.adoptedStyleSheets = [sheet];
+      try {
+        root.adoptedStyleSheets = [sheet];
+        adopted = true;
+      } catch {
+        // Cross-document adoption can throw NotAllowedError; fall back to <style>
+      }
+    }
+    if (adopted) {
       root.append(shade, canvas, content);
     } else {
       const style = document.createElement("style");
@@ -158,15 +166,21 @@ export class EdinstvoGlass extends Base {
     const parent = this.parentGroup;
     const reach = parent ? parseFloat(this.getAttribute("merge") ?? parent.getAttribute("merge") ?? "0") : 0;
     if (parent && reach > 0) {
-      if (this.standing) this.surface.disconnect();
-      this.standing = false;
       if (!this.group) {
-        this.dataset.grouped = "";
-        parent.adopt(this);
-        this.group = parent;
+        if (parent.adopt(this)) {
+          if (this.standing) this.surface.disconnect();
+          this.standing = false;
+          this.dataset.grouped = "";
+          this.group = parent;
+          parent.refresh();
+          return;
+        }
+      } else {
+        if (this.standing) this.surface.disconnect();
+        this.standing = false;
+        parent.refresh();
+        return;
       }
-      parent.refresh();
-      return;
     }
     if (this.group) this.leave();
     this.sync();
@@ -230,9 +244,10 @@ export class EdinstvoGlass extends Base {
     return this.sourceValue ?? this.getAttribute("source") ?? "auto";
   }
 
-  set source(value: GlassSource) {
+  set source(value: GlassSource | undefined) {
     this.sourceValue = value;
-    this.sync();
+    if (this.group) this.group.refresh();
+    else this.sync();
   }
 
   get material(): MaterialLayer {
@@ -240,15 +255,20 @@ export class EdinstvoGlass extends Base {
   }
 
   get geometry(): GeometryLayer { return this.geometryValue ?? {}; }
-  set geometry(value: GeometryLayer) {
-    resolveGeometry(value);
-    this.geometryValue = { ...value, ...(value.viewBox ? { viewBox: [...value.viewBox] as [number, number, number, number] } : {}) };
+  set geometry(value: GeometryLayer | undefined) {
+    if (value) {
+      resolveGeometry(value);
+      this.geometryValue = { ...value, ...(value.viewBox ? { viewBox: [...value.viewBox] as [number, number, number, number] } : {}) };
+    } else {
+      this.geometryValue = undefined;
+    }
     if (this.ready) this.place();
   }
 
-  set material(value: MaterialLayer) {
+  set material(value: MaterialLayer | undefined) {
     this.materialValue = value;
-    this.sync();
+    if (this.group) this.group.refresh();
+    else this.sync();
   }
 
   invalidate() {
@@ -313,8 +333,8 @@ export class EdinstvoGlassGroup extends EdinstvoGlass {
     }
   }
 
-  adopt(child: EdinstvoGlass) {
-    this.surface.track(child);
+  adopt(child: EdinstvoGlass): boolean {
+    return this.surface.track(child);
   }
 
   release(child: EdinstvoGlass) {

@@ -59,7 +59,11 @@ export class Spring {
 
   /** Closed-form analytical damped harmonic oscillator (frame-rate independent). */
   step(dt: number, tempoScale = 1) {
-    if (dt <= 0 || this.settled) return;
+    if (dt <= 0) return;
+    if (this.settled) {
+      this.snap(this.target);
+      return;
+    }
     const k = this.stiffness * tempoScale * tempoScale;
     const c = this.damping * tempoScale;
     const omega = Math.sqrt(Math.max(k, 1e-6));

@@ -4,7 +4,11 @@ const STORAGE_KEY = "glassy:themes:v1";
 const MAX_THEMES = 64;
 const MAX_THEME_NAME = 64;
 const MAX_IMPORT_BYTES = 64 * 1024;
-const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype", "toString", "valueOf"]);
+const FORBIDDEN_KEYS = new Set([
+  "__proto__", "constructor", "prototype", "toString", "valueOf",
+  "hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable", "toLocaleString",
+  "__defineGetter__", "__defineSetter__", "__lookupGetter__", "__lookupSetter__",
+]);
 const ALLOWED_MATERIAL_KEYS = new Set<string>(Object.keys(defaults));
 const NUMERIC_KEY_SET = new Set<string>(numericKeys);
 
@@ -166,7 +170,7 @@ export function getGlobalGlassThemeLayer(): MaterialLayer | undefined {
 
 export function exportGlassThemes(): string {
   ensureLoaded();
-  const obj: Record<string, MaterialLayer> = {};
+  const obj: Record<string, MaterialLayer> = Object.create(null);
   for (const [k, v] of customThemes) obj[k] = { ...v };
   return JSON.stringify(obj, null, 2);
 }
@@ -180,14 +184,23 @@ export function importGlassThemes(json: string, persist = false): string[] {
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error("@edinstvo/glass: theme JSON must be an object map.");
   }
-  const imported: string[] = [];
+  // Validate everything first so importGlassThemes is atomic (no partial mutation on error)
+  const staged: [string, MaterialLayer][] = [];
+  const nextKeys = new Set(customThemes.keys());
   for (const [rawName, layer] of Object.entries(parsed as Record<string, unknown>)) {
     if (FORBIDDEN_KEYS.has(rawName)) continue;
     const key = validateThemeName(rawName);
-    if (!customThemes.has(key) && customThemes.size >= MAX_THEMES) {
-      throw new Error(`@edinstvo/glass: theme limit (${MAX_THEMES}) exceeded.`);
+    if (!nextKeys.has(key)) {
+      if (nextKeys.size >= MAX_THEMES) {
+        throw new Error(`@edinstvo/glass: theme limit (${MAX_THEMES}) exceeded.`);
+      }
+      nextKeys.add(key);
     }
-    customThemes.set(key, sanitizeLayer(layer));
+    staged.push([key, sanitizeLayer(layer)]);
+  }
+  const imported: string[] = [];
+  for (const [key, layer] of staged) {
+    customThemes.set(key, layer);
     imported.push(key);
   }
   if (persist) writeStorage();

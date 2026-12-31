@@ -37,6 +37,7 @@ export class GeometryAtlas {
   }
 
   update(boxes: PathBox[]): PathField {
+    if (!boxes.length) return this.field;
     if (boxes.length === this.inputs.length && boxes.every((box, i) => box.geometry === this.inputs[i].geometry && box.aspect === this.inputs[i].aspect)) return this.field;
     const key = boxes.map(box => box.geometry.shape === "path" ? JSON.stringify([box.geometry, box.aspect]) : "-").join("|");
     this.inputs = boxes.map(box => ({ geometry: box.geometry, aspect: box.aspect }));
@@ -49,7 +50,8 @@ export class GeometryAtlas {
     boxes.forEach((box, index) => {
       if (box.geometry.shape !== "path") return;
       const { path, viewBox: [x, y, w, h], fillRule } = box.geometry;
-      const shapeWidth = extent * Math.min(1, box.aspect), shapeHeight = extent * Math.min(1, 1 / box.aspect);
+      const aspect = Math.max(box.aspect, 0.001);
+      const shapeWidth = extent * Math.min(1, aspect), shapeHeight = extent * Math.min(1, 1 / aspect);
       c.resetTransform(); c.clearRect(0, 0, tile, tile);
       c.save();
       c.setTransform(shapeWidth / w, 0, 0, shapeHeight / h, (tile - shapeWidth) / 2 - x * shapeWidth / w, (tile - shapeHeight) / 2 - y * shapeHeight / h);

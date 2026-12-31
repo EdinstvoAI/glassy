@@ -291,8 +291,5 @@ const unbind = glass.bindOptics({
   map: { magnify: [1, 1.24], dispersion: [0.05, 0.5], envLight: [0.25, 0.9] },
 });
 ```
-  Content
-</edinstvo-glass>
-```
 
 The implementation remains a 2D optical approximation with an orthographic view. Tint, lift, bloom, touch warping and contrast adaptation are appearance controls, so combining them does not constitute a fully energy-conserving spectral material. No 3D rotation or separate renderer is involved.

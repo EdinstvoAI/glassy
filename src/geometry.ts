@@ -71,9 +71,11 @@ export function lightVector(angle: number): [number, number] {
 export function softPeak(halfW: number, halfH: number, radius: number) {
   const a = halfW + radius;
   const b = halfH + radius;
+  const hi = Math.max(a, b, 1e-6);
   const lo = Math.min(a, b);
-  const soft = lo * (1 + (lo / Math.max(a, b)) ** 2.7) ** (-1 / 2.7) - radius;
+  const soft = lo * (1 + (lo / hi) ** 2.7) ** (-1 / 2.7) - radius;
   const half = Math.min(halfW, halfH);
-  const round = half ? radius / half : 0;
-  return soft + (half - soft) * round;
+  const round = half > 0 ? radius / half : 0;
+  const r2 = round * round;
+  return soft + (half - soft) * (r2 * r2);
 }

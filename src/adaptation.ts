@@ -67,7 +67,8 @@ export function adaptiveMaterial(base: Material, analysis: BackdropAnalysis, tin
   if (base.adaptation === "contrast" || base.adaptation === "full") {
     const target = moreContrast ? 7 : 4.5;
     let low = 0, high = base.transparency;
-    if (worstContrast(high) >= target) low = high;
+    const atHigh = worstContrast(high);
+    if (atHigh >= target || worstContrast(0) <= atHigh) low = high;
     else for (let i = 0; i < 10; i++) {
       const mid = (low + high) / 2;
       if (worstContrast(mid) >= target) low = mid;

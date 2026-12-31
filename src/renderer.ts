@@ -315,6 +315,7 @@ export class Renderer {
     const { gl } = this;
     let entry = this.textures.get(backdrop.image);
     const version = backdrop.version ?? -1;
+    let isNew = false;
     if (entry) {
       this.textures.delete(backdrop.image); this.textures.set(backdrop.image, entry);
       gl.bindTexture(gl.TEXTURE_2D, entry.texture);
@@ -328,24 +329,30 @@ export class Renderer {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);
       entry = { texture, width: 0, height: 0, frame: -1, version: -1, blurs: new Map() };
-      this.textures.set(backdrop.image, entry);
+      isNew = true;
     }
-    const pixels = this.shrink(backdrop);
-    const width = pixels === this.downsample ? this.downsample.width : backdrop.width;
-    const height = pixels === this.downsample ? this.downsample.height : backdrop.height;
-    const sizeChanged = entry.width !== width || entry.height !== height;
-    if (!sizeChanged && entry.width > 0 && entry.height > 0) {
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-    } else {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    try {
+      const pixels = this.shrink(backdrop);
+      const width = pixels === this.downsample ? this.downsample.width : backdrop.width;
+      const height = pixels === this.downsample ? this.downsample.height : backdrop.height;
+      const sizeChanged = entry.width !== width || entry.height !== height;
+      if (!sizeChanged && entry.width > 0 && entry.height > 0) {
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      } else {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      }
+      gl.generateMipmap(gl.TEXTURE_2D);
+      entry.width = width;
+      entry.height = height;
+      entry.frame = this.frame;
+      entry.version = version;
+      if (isNew) this.textures.set(backdrop.image, entry);
+      if (sizeChanged) this.trim(entry);
+      return entry;
+    } catch (error) {
+      if (isNew) gl.deleteTexture(entry.texture);
+      throw error;
     }
-    gl.generateMipmap(gl.TEXTURE_2D);
-    entry.width = width;
-    entry.height = height;
-    entry.frame = this.frame;
-    entry.version = version;
-    if (sizeChanged) this.trim(entry);
-    return entry;
   }
 
   private set1f(loc: WebGLUniformLocation | null, a: number) {

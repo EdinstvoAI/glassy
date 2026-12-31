@@ -117,6 +117,7 @@ function computeSignal(rect: DOMRect, source: Exclude<ReactiveSource, "off">, ra
 
 export class ReactiveOpticsController {
   private config: ReactiveConfig = { source: "off", strength: 0.5 };
+  private reduced = false;
   private bindings = new Set<OpticsBinding>();
   private unsubscribe: (() => void) | null = null;
   private smoothT = 0;
@@ -145,10 +146,16 @@ export class ReactiveOpticsController {
     return false;
   }
 
+  setReduced(reduced: boolean) {
+    if (this.reduced === reduced) return;
+    this.reduced = reduced;
+    this.syncSubscription();
+  }
+
   configure(config: ReactiveConfig) {
     this.config = config;
     this.syncSubscription();
-    if (this.active) this.sample();
+    if (this.active && !this.reduced) this.sample();
   }
 
   bind(binding: OpticsBinding): () => void {
@@ -176,9 +183,10 @@ export class ReactiveOpticsController {
   }
 
   private syncSubscription() {
-    if (this.active && !this.unsubscribe) {
+    const shouldListen = this.active && !this.reduced;
+    if (shouldListen && !this.unsubscribe) {
       this.unsubscribe = subscribeGlobal(() => this.sample());
-    } else if (!this.active && this.unsubscribe) {
+    } else if (!shouldListen && this.unsubscribe) {
       this.unsubscribe();
       this.unsubscribe = null;
     }

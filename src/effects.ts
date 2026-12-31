@@ -166,9 +166,16 @@ export class ClickEffectController {
     this.originX = x;
     this.originY = y;
     if (this.config.mode === "pulse" || effect === "prism") {
+      if (reduced) {
+        this.pulsing = false;
+        this.pulseTime = 0;
+        this.raw = 0;
+        this.target = 0;
+        return false;
+      }
       this.pulsing = true;
       this.pulseTime = 0;
-      this.raw = reduced ? 0 : 0.001;
+      this.raw = 0.001;
       this.target = 0;
       return true;
     }
@@ -233,6 +240,10 @@ export class ClickEffectController {
     } else {
       this.raw = Math.max(this.target, this.raw - rate * 1.15);
     }
+  }
+
+  rippleTint(): readonly [number, number, number, number] {
+    return resolveEffectTint("ripple", this.config.tint);
   }
 
   uniforms(): ClickEffectUniforms | null {
