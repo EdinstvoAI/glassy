@@ -21,7 +21,7 @@ Run these commands from the example directory, then open [localhost:8000](http:/
 
 ```bash
 npm init -y
-npm install --save-exact @edinstvo/glass@1.2.3
+npm install --save-exact @edinstvo/glass@1.2.5
 python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
@@ -31,7 +31,7 @@ Start in a second clean directory with the same `index.html`. Remove the `<scrip
 
 ```bash
 npm init -y
-npm install --save-exact @edinstvo/glass@1.2.3
+npm install --save-exact @edinstvo/glass@1.2.5
 npm install --save-dev --save-exact vite@6.4.5
 npx vite --host 127.0.0.1
 ```
@@ -291,5 +291,13 @@ const unbind = glass.bindOptics({
   map: { magnify: [1, 1.24], dispersion: [0.05, 0.5], envLight: [0.25, 0.9] },
 });
 ```
+
+## Custom themes, role variants & element ergonomics (`1.2.5`)
+
+- **Custom themes & branded tags:** `registerGlassTheme(name, layer)`, `saveGlassTheme(name, layer)` (`localStorage`), `setGlassTheme(name)`, `exportGlassThemes()`, `importGlassThemes(json)`, `<edinstvo-glass theme="obsidian">`, and `defineGlass("brand-glass", { theme: "obsidian", variant: "card" })`.
+- **Role variants:** `variant="button | card | dock | pill | sheet"` (`--glass-variant`) pairs balanced optical defaults with tailored spring motion.
+- **3-tier WebGL2 quality & per-element engine:** `quality="auto | low | medium | high"` (`medium` runs WebGL2 at `1.5×` DPR, 5-tap dispersion, `768px` blur with smooth 360ms transitions and 1.5s idle auto-recovery to `high`), plus `engine="auto | webgl | css"` (`--glass-engine`).
+- **Material-Synced CSS Fallback & auto-recovery:** CSS fallback automatically mirrors `frost`, `tint`, `transparency`, `light`, `lightAngle`, `rim`, `strokeThickness`, `shadow`, `bloom`, and `lift`, and recovers back to WebGL automatically after transient errors or context restores.
+- **Lifecycle, `disabled` & sliding indicators:** `await el.whenReady()`, `el.refresh()`, `el.snapTo(target)`, `group.moveIndicator(target)`, `disabled` / `aria-disabled="true"`, automatic CSS token updates on `class`/`style`/`aria-*` mutations, and `glass-ready` / `glass-fallback` / `glass-quality` events.
 
 The implementation remains a 2D optical approximation with an orthographic view. Tint, lift, bloom, touch warping and contrast adaptation are appearance controls, so combining them does not constitute a fully energy-conserving spectral material. No 3D rotation or separate renderer is involved.
