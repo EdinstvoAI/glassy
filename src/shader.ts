@@ -149,15 +149,18 @@ vec3 spectralSample(vec2 redAt, vec2 blueAt, float squeeze, float clarity) {
     return vec3(pick(redAt, squeeze, clarity).r, pick(mid, squeeze, clarity).g, pick(blueAt, squeeze, clarity).b);
   }
   float lod = uFrost <= 0.0 ? uQualityPulse * 0.55 : max(squeeze, log2(max(spreadPx / 3.0, 1.0)));
-  // Medium quality (0.45..0.55): 5-tap linear-energy dispersion — visually indistinguishable from 7-tap at ~30% less texture work
-  if (uQuality >= 0.45 && uQuality <= 0.55) {
+  // Continuous 3-tier spectral dispersion: low (0.0, 3-tap) <-> medium (0.5, 5-tap) <-> high (1.0, 7-tap)
+  if (uQuality <= 0.51) {
     vec3 e5 = vec3(0.0);
     vec3 m0 = pick(mix(redAt, blueAt, 0.00), lod, clarity); e5 += m0 * m0 * vec3(0.45, 0.00, 0.00);
     vec3 m1 = pick(mix(redAt, blueAt, 0.25), lod, clarity); e5 += m1 * m1 * vec3(0.45, 0.25, 0.00);
     vec3 m2 = pick(mix(redAt, blueAt, 0.50), lod, clarity); e5 += m2 * m2 * vec3(0.10, 0.50, 0.10);
     vec3 m3 = pick(mix(redAt, blueAt, 0.75), lod, clarity); e5 += m3 * m3 * vec3(0.00, 0.25, 0.45);
     vec3 m4 = pick(mix(redAt, blueAt, 1.00), lod, clarity); e5 += m4 * m4 * vec3(0.00, 0.00, 0.45);
-    return sqrt(max(e5, vec3(0.0)));
+    vec3 mid5 = sqrt(max(e5, vec3(0.0)));
+    if (uQuality >= 0.49) return mid5;
+    vec3 fast3 = vec3(m0.r, m2.g, m4.b);
+    return mix(fast3, mid5, clamp(uQuality * 2.0, 0.0, 1.0));
   }
   vec3 energy = vec3(0.0);
   vec3 c0 = pick(mix(redAt, blueAt, 0.000), lod, clarity); energy += c0 * c0 * vec3(0.36, 0.00, 0.00);
@@ -169,8 +172,16 @@ vec3 spectralSample(vec2 redAt, vec2 blueAt, float squeeze, float clarity) {
   vec3 c6 = pick(mix(redAt, blueAt, 1.000), lod, clarity); energy += c6 * c6 * vec3(0.00, 0.00, 0.36);
   vec3 full7 = sqrt(max(energy, vec3(0.0)));
   if (uQuality >= 0.99) return full7;
-  vec3 fast3 = vec3(c0.r, c3.g, c6.b);
-  return mix(fast3, full7, uQuality);
+  // Blend smoothly from 5-tap medium (0.5) to 7-tap high (1.0) without extra texture fetches
+  vec3 approx5 = sqrt(max(
+    c0 * c0 * vec3(0.45, 0.0, 0.0) +
+    c2 * c2 * vec3(0.45, 0.25, 0.0) +
+    c3 * c3 * vec3(0.10, 0.50, 0.10) +
+    c4 * c4 * vec3(0.0, 0.25, 0.45) +
+    c6 * c6 * vec3(0.0, 0.0, 0.45),
+    vec3(0.0)
+  ));
+  return mix(approx5, full7, clamp((uQuality - 0.5) * 2.0, 0.0, 1.0));
 }
 
 vec3 screenBlend(vec3 base, vec3 top) {
@@ -527,8 +538,9 @@ void main() {
   vec2 at = px + shift;
   float squeeze = (uFrost <= 0.0 ? 0.0 : max(log2(max(texels, 1.0)), 0.35 * bevelCurve)) + uQualityPulse * 0.55;
   float grazing = 1.0 - n.z;
-  // Gently preserve optical bend legibility on the curved bevel without a harsh sharp-to-blur seam
-  float clarity = smoothstep(0.25, 0.92, max(grazing, s)) * 0.32 * smoothstep(0.0, 2.0 * uDpr * uDpr, dot(refractionShift, refractionShift));
+  // Gently preserve optical bend legibility on clear bevels while attenuating on frosted glass to prevent double-ring edge artifacts
+  float frostClarityAtten = 1.0 - smoothstep(0.15, 0.72, uFrost) * 0.88;
+  float clarity = smoothstep(0.25, 0.92, max(grazing, s)) * 0.32 * frostClarityAtten * smoothstep(0.0, 2.0 * uDpr * uDpr, dot(refractionShift, refractionShift));
   vec3 col;
   if (ePrismRing > 0.002) {
     vec2 pSplit = ePrismDir * ePrismRing * (26.0 * eWaveSpread) * uDpr;

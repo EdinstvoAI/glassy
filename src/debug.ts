@@ -353,7 +353,7 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
         .join("");
       const firstQuality = (targets[0]?.getAttribute("quality") as GlassQuality | null) ?? "auto";
       const sameQuality = targets.every((el) => ((el.getAttribute("quality") as GlassQuality | null) ?? "auto") === firstQuality);
-      const qBtns = (["auto", "high", "low"] as const)
+      const qBtns = (["auto", "high", "medium", "low"] as const)
         .map((q) => `<button class="seg-btn${sameQuality && firstQuality === q ? " active" : ""}" data-quality="${q}">${q}</button>`)
         .join("");
 

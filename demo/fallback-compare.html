@@ -260,7 +260,7 @@
     </div>
 
     <div class="controls">
-      <button id="toggle-quality">Toggle Quality (smooth high ↔ low)</button>
+      <button id="toggle-quality">Cycle Quality: high → medium → low</button>
       <button id="toggle-disabled">Toggle Disabled on Dock</button>
     </div>
   </div>
@@ -284,11 +284,14 @@
     setTimeout(updateReadouts, 300);
     setTimeout(updateReadouts, 900);
 
-    let low = false;
-    document.getElementById("toggle-quality").addEventListener("click", () => {
-      low = !low;
+    const tiers = ["high", "medium", "low"];
+    let tierIdx = 0;
+    document.getElementById("toggle-quality").addEventListener("click", (e) => {
+      tierIdx = (tierIdx + 1) % tiers.length;
+      const next = tiers[tierIdx];
+      e.target.textContent = `Quality: ${next} (click to cycle)`;
       document.querySelectorAll("edinstvo-glass[id^='gl-']").forEach((el) => {
-        el.setAttribute("quality", low ? "low" : "high");
+        el.setAttribute("quality", next);
       });
     });
 

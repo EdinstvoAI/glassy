@@ -34,6 +34,7 @@ const css = `
   position: relative;
   isolation: isolate;
   border-radius: var(--glass-radius, 24px);
+  transition: background-color 200ms ease, box-shadow 200ms ease;
 }
 .shade {
   position: absolute;
