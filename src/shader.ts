@@ -18,7 +18,8 @@ uniform vec4 uTints[MAX_SHAPES];
 uniform vec2 uPathGrid;
 uniform float uIor;
 uniform bool uPhysicalDispersion;
-uniform bool uLowQuality;
+uniform float uQuality;
+uniform float uQualityPulse;
 uniform int uDiagnostic;
 uniform int uCount;
 uniform vec2 uCanvas, uUvOrigin, uUvPerPx, uTexSize, uLightDir;
@@ -143,7 +144,7 @@ vec3 pick(vec2 px, float lod, float clarity) {
 vec3 spectralSample(vec2 redAt, vec2 blueAt, float squeeze, float clarity) {
   float spreadPx = length(blueAt - redAt);
   if (spreadPx < 0.02) return pick((redAt + blueAt) * 0.5, squeeze, clarity);
-  if (uLowQuality || spreadPx < 0.2) {
+  if (uQuality <= 0.01 || spreadPx < 0.2) {
     vec2 mid = (redAt + blueAt) * 0.5;
     return vec3(pick(redAt, squeeze, clarity).r, pick(mid, squeeze, clarity).g, pick(blueAt, squeeze, clarity).b);
   }
@@ -156,7 +157,10 @@ vec3 spectralSample(vec2 redAt, vec2 blueAt, float squeeze, float clarity) {
   vec3 c4 = pick(mix(redAt, blueAt, 0.667), lod, clarity); energy += c4 * c4 * vec3(0.00, 0.24, 0.22);
   vec3 c5 = pick(mix(redAt, blueAt, 0.833), lod, clarity); energy += c5 * c5 * vec3(0.00, 0.08, 0.34);
   vec3 c6 = pick(mix(redAt, blueAt, 1.000), lod, clarity); energy += c6 * c6 * vec3(0.00, 0.00, 0.36);
-  return sqrt(max(energy, vec3(0.0)));
+  vec3 full7 = sqrt(max(energy, vec3(0.0)));
+  if (uQuality >= 0.99) return full7;
+  vec3 fast3 = vec3(c0.r, c3.g, c6.b);
+  return mix(fast3, full7, uQuality);
 }
 
 vec3 screenBlend(vec3 base, vec3 top) {
@@ -253,7 +257,7 @@ void main() {
   bool envNearEdge = uEnvLight > 0.001 && f.y < 42.0 * uDpr;
 
   // Fast path for flat interior pixels (f.y >= band): n = (0,0,1), skips 4x field() finite differences, 7-tap dispersion, Fresnel & reflections
-  if (s <= 0.0001 && uFlow <= 0.0 && uRipple.w <= 0.001 && !envNearEdge && !hasClickEffect && uDiagnostic == 0) {
+  if (s <= 0.0001 && uFlow <= 0.0 && uRipple.w <= 0.001 && !envNearEdge && !hasClickEffect && uQualityPulse <= 0.001 && uDiagnostic == 0) {
     vec2 shift = radialMag - fromTouch * touch * 0.12;
     vec2 at = px + shift;
     // Never call dFdx/dFdy inside non-uniform control flow (causes 2x2 quad-boundary seams!)
@@ -511,7 +515,7 @@ void main() {
   }
 
   vec2 at = px + shift;
-  float squeeze = uFrost <= 0.0 ? 0.0 : max(log2(max(texels, 1.0)), 0.35 * bevelCurve);
+  float squeeze = (uFrost <= 0.0 ? 0.0 : max(log2(max(texels, 1.0)), 0.35 * bevelCurve)) + uQualityPulse * 0.55;
   float grazing = 1.0 - n.z;
   // Gently preserve optical bend legibility on the curved bevel without a harsh sharp-to-blur seam
   float clarity = smoothstep(0.25, 0.92, max(grazing, s)) * 0.32 * smoothstep(0.0, 2.0 * uDpr * uDpr, dot(refractionShift, refractionShift));
@@ -677,6 +681,10 @@ void main() {
     col = screenBlend(col, mix(uLightColor, waveCol, 0.88) * ePrismRing * (0.48 + 0.25 * eWaveSpread));
   }
 
+  if (uQualityPulse > 0.001) {
+    float focusSweep = uQualityPulse * (0.045 + 0.075 * bevelBand);
+    col = screenBlend(col, uLightColor * focusSweep * (0.5 + 0.5 * uLight));
+  }
   vec3 inside = clamp(col, 0.0, 1.0) * mask;
   float rest = (1.0 - mask) * spill;
   float edgeFade = smoothstep(uPad, uPad * 0.25, d);

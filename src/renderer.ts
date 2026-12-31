@@ -34,6 +34,8 @@ export interface DrawJob {
   paths?: PathField;
   diagnostic?: 0 | 1 | 2 | 3 | 4;
   lowQuality?: boolean;
+  qualityMix?: number;
+  qualityPulse?: number;
 }
 
 const uniformNames = ["uBoxes", "uForms", "uRadii", "uTints", "uCount", "uCanvas", "uUvOrigin", "uUvPerPx", "uTexSize", "uLightDir", "uLightColor", "uLightSoftness", "uLightDiffusion", "uReflection", "uFlow", "uEnvLight", "uMagnify", "uTint", "uTouch", "uRipple", "uEffect", "uEffectParams", "uEffectTint", "uViewY", "uPad", "uDpr", "uPeak", "uLensing", "uVisibility", "uLight", "uTransparency", "uThickness", "uRefraction", "uDepth", "uDispersion", "uFrost", "uSplay", "uBloom", "uGlint", "uRim", "uLift", "uShadow"] as const;
@@ -78,7 +80,8 @@ export class Renderer {
   private pathUniform: WebGLUniformLocation | null = null;
   private iorUniform: WebGLUniformLocation | null = null;
   private dispersionModeUniform: WebGLUniformLocation | null = null;
-  private lowQualityUniform: WebGLUniformLocation | null = null;
+  private qualityUniform: WebGLUniformLocation | null = null;
+  private qualityPulseUniform: WebGLUniformLocation | null = null;
   private diagnosticUniform: WebGLUniformLocation | null = null;
   private pathTextures = new Map<PathField, { texture: WebGLTexture; version: number }>();
   private emptyPath!: WebGLTexture;
@@ -148,7 +151,8 @@ export class Renderer {
     this.pathUniform = gl.getUniformLocation(lens, "uPathGrid");
     this.iorUniform = gl.getUniformLocation(lens, "uIor");
     this.dispersionModeUniform = gl.getUniformLocation(lens, "uPhysicalDispersion");
-    this.lowQualityUniform = gl.getUniformLocation(lens, "uLowQuality");
+    this.qualityUniform = gl.getUniformLocation(lens, "uQuality");
+    this.qualityPulseUniform = gl.getUniformLocation(lens, "uQualityPulse");
     this.diagnosticUniform = gl.getUniformLocation(lens, "uDiagnostic");
     gl.activeTexture(gl.TEXTURE2);
     this.emptyPath = this.target(1, 1);
@@ -190,7 +194,9 @@ export class Renderer {
   private blurred(entry: Texture, sigma: number, lowQuality = false) {
     const { gl } = this;
     const blurLimit = lowQuality ? 512 : maxBlurSide;
-    const key = Math.round(sigma * 4) / 4 + (lowQuality ? 0.01 : 0);
+    const safeSigma = Math.max(sigma, 0.25);
+    const quantSigma = Math.pow(2, Math.round(Math.log2(safeSigma) * 8) / 8);
+    const key = quantSigma + (lowQuality ? 0.0001 : 0);
     const cached = entry.blurs.get(key);
     if (cached && cached.frame === entry.frame && cached.version === entry.version) return cached.texture;
     if (cached) { entry.blurs.delete(key); entry.blurs.set(key, cached); }
@@ -200,7 +206,7 @@ export class Renderer {
       gl.deleteTexture(stale.across);
       entry.blurs.delete(oldest);
     }
-    const scale = Math.min(1, 3 / Math.max(Math.round(sigma * 4) / 4, 0.25), blurLimit / Math.max(entry.width, entry.height, 1));
+    const scale = Math.min(1, 3 / quantSigma, blurLimit / Math.max(entry.width, entry.height, 1));
     const width = Math.max(4, Math.ceil(entry.width * scale));
     const height = Math.max(4, Math.ceil(entry.height * scale));
     const resized = !cached || cached.width !== width || cached.height !== height;
@@ -477,7 +483,8 @@ export class Renderer {
     this.set1f(this.strokeUniform, m.strokeThickness);
     this.set1f(this.iorUniform, m.ior);
     this.set1i(this.dispersionModeUniform, m.dispersionMode === "physical" ? 1 : 0);
-    this.set1i(this.lowQualityUniform, job.lowQuality ? 1 : 0);
+    this.set1f(this.qualityUniform, job.qualityMix ?? (job.lowQuality ? 0 : 1));
+    this.set1f(this.qualityPulseUniform, job.qualityPulse ?? 0);
     this.set1i(this.diagnosticUniform, job.diagnostic ?? 0);
     this.set1f(u.uRefraction, m.refraction);
     this.set1f(u.uDepth, m.depth);

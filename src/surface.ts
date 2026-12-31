@@ -125,7 +125,11 @@ function tick(now: number) {
   for (const surface of surfaces) again = surface.update(dt) || again;
   if (again) {
     clearQualityIdleTimer();
-    if (qualityMonitor.sample(performance.now() - workStart)) {
+    let transitioningQuality = false;
+    for (const surface of surfaces) {
+      if (surface.isTransitioningQuality) { transitioningQuality = true; break; }
+    }
+    if (!transitioningQuality && qualityMonitor.sample(performance.now() - workStart)) {
       const recovering = qualityMonitor.tier === "high";
       for (const surface of surfaces) surface.syncQuality(recovering);
     }
@@ -270,6 +274,11 @@ export class GlassSurface {
   private naturalForeground: Rgb | null = null;
   private effectiveKey = "";
   private qualityTier: ResolvedQuality = "high";
+  private renderQualityTier: ResolvedQuality = "high";
+  private qualityMix = 1;
+  private qualityAnim = 0;
+  private qualityFrom = 1;
+  private qualityTo = 1;
   private lastFrameMs = 0;
   private lastBackdrop: GlassInspection["backdrop"] = null;
   private lastBackdropImage: Backdrop["image"] | null = null;
@@ -365,6 +374,7 @@ export class GlassSurface {
     delete this.host.dataset.glassReady;
     delete this.host.dataset.glassTone;
     delete this.host.dataset.glassQuality;
+    delete this.host.dataset.glassQualityTransition;
     delete this.host.dataset.glassEffectActive;
     delete this.host.dataset.glassFrozen;
     this.reactiveOptics.destroy();
@@ -646,11 +656,43 @@ export class GlassSurface {
     wake();
   }
 
+  get isTransitioningQuality() {
+    return this.qualityAnim > 0;
+  }
+
+  private applyQualityTarget(next: ResolvedQuality) {
+    const prev = this.qualityTier;
+    this.qualityTier = next;
+    if (this.host.dataset.glassQuality !== next) this.host.dataset.glassQuality = next;
+    const targetMix = next === "high" ? 1 : 0;
+    if (prev === next) {
+      if (this.qualityAnim === 0) {
+        this.renderQualityTier = next;
+        this.qualityMix = targetMix;
+      }
+      return;
+    }
+    if (!this.connected || !this.visible || this.reduced || this.signature === "") {
+      this.renderQualityTier = next;
+      this.qualityMix = targetMix;
+      this.qualityAnim = 0;
+      delete this.host.dataset.glassQualityTransition;
+      return;
+    }
+    this.qualityFrom = this.qualityMix;
+    this.qualityTo = targetMix;
+    this.qualityAnim = 0.0001;
+    this.host.dataset.glassQualityTransition = next;
+  }
+
   syncQuality(allowIdle = false) {
     if (!this.connected || (!allowIdle && !this.moving && !this.live)) return;
     const raw = this.options.quality ?? parseQuality(getComputedStyle(this.host).getPropertyValue("--glass-quality").trim());
     const next = resolveQuality(raw, qualityMonitor.tier);
-    if (next !== this.qualityTier) this.restyle();
+    if (next !== this.qualityTier) {
+      this.applyQualityTarget(next);
+      this.invalidate();
+    }
   }
 
   private readCssTokenSignature(style = getComputedStyle(this.host)) {
@@ -673,8 +715,7 @@ export class GlassSurface {
     const themeName = style.getPropertyValue("--glass-theme").trim() || style.getPropertyValue("--glass-material").trim();
     const cssPreset = getGlassTheme(themeName);
     const cssQuality = parseQuality(style.getPropertyValue("--glass-quality").trim());
-    this.qualityTier = resolveQuality(this.options.quality ?? cssQuality, qualityMonitor.tier);
-    if (this.host.dataset.glassQuality !== this.qualityTier) this.host.dataset.glassQuality = this.qualityTier;
+    this.applyQualityTarget(resolveQuality(this.options.quality ?? cssQuality, qualityMonitor.tier));
     const tint = style.getPropertyValue("--glass-tint").trim();
     if (tint) tokens.tint = tint;
     const lightColor = style.getPropertyValue("--glass-light-color").trim();
@@ -750,6 +791,7 @@ export class GlassSurface {
   }
 
   private get moving() {
+    if (this.qualityAnim > 0) return true;
     if (this.materialTransition?.moving) return true;
     if (this.adaptationTransition?.moving) return true;
     if (this.clickEffect.moving) return true;
@@ -794,6 +836,22 @@ export class GlassSurface {
     this.clickEffect.step(dt);
     if (wasEffectActive !== this.clickEffect.active) this.syncEffectState();
     this.reactiveOptics.step(dt, this.reduced);
+    if (this.qualityAnim > 0) {
+      this.qualityAnim += dt / 0.36;
+      if (this.qualityAnim >= 0.5 && this.renderQualityTier !== this.qualityTier) {
+        this.renderQualityTier = this.qualityTier;
+      }
+      if (this.qualityAnim >= 1) {
+        this.qualityAnim = 0;
+        this.qualityMix = this.qualityTo;
+        this.renderQualityTier = this.qualityTier;
+        delete this.host.dataset.glassQualityTransition;
+      } else {
+        const t = this.qualityAnim;
+        const eased = t * t * (3 - 2 * t);
+        this.qualityMix = this.qualityFrom + (this.qualityTo - this.qualityFrom) * eased;
+      }
+    }
     const previousAppearance = this.appear.value;
     if (this.reduced) this.appear.snap(this.appear.target);
     else this.appear.step(dt);
@@ -916,7 +974,7 @@ export class GlassSurface {
     const paintStart = performance.now();
     this.lastBackdrop = { kind: source.kind, width: source.width, height: source.height, live: source.live };
     this.lastBackdropImage = source.image;
-    const dpr = Math.min(devicePixelRatio || 1, this.qualityTier === "low" ? 1 : 2);
+    const dpr = Math.min(devicePixelRatio || 1, this.renderQualityTier === "low" ? 1 : 2);
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (let i = 0; i < list.length; i++) {
       const b = list[i];
@@ -1136,7 +1194,9 @@ export class GlassSurface {
       lightColor,
       material,
       diagnostic: debugCodes[parseDebugMode(this.options.debug)],
-      lowQuality: this.qualityTier === "low",
+      lowQuality: this.renderQualityTier === "low",
+      qualityMix: this.qualityMix,
+      qualityPulse: this.qualityAnim > 0 ? Math.sin(this.qualityAnim * Math.PI) : 0,
     });
     this.lastFrameMs = +(performance.now() - paintStart).toFixed(2);
     this.lastFallbackReason = null;
@@ -1196,6 +1256,7 @@ export class GlassSurface {
     delete this.host.dataset.glassContrast;
     delete this.host.dataset.glassTone;
     delete this.host.dataset.glassQuality;
+    delete this.host.dataset.glassQualityTransition;
     delete this.host.dataset.glassEffectActive;
     delete this.host.dataset.glassFrozen;
     delete this.host.dataset.glassEffective;

@@ -31,7 +31,7 @@ export function resolveQuality(local: GlassQuality | null | undefined, autoTier:
   return autoTier;
 }
 
-/** Tracks active frame work time (ms) and steps down to "low" only on sustained sub-60fps frames. */
+/** Tracks active frame work time (ms) and steps down to "low" only on severe, sustained overload (< 35fps). */
 export class QualityMonitor {
   tier: ResolvedQuality = "high";
   private slowStreak = 0;
@@ -40,9 +40,9 @@ export class QualityMonitor {
   sample(workMs: number): boolean {
     if (!Number.isFinite(workMs) || workMs <= 0 || workMs > 250) return false;
     if (this.tier === "high") {
-      if (workMs > 18) {
+      if (workMs > 28) {
         this.slowStreak++;
-        if (this.slowStreak >= 30) {
+        if (this.slowStreak >= 45) {
           this.tier = "low";
           this.slowStreak = 0;
           this.fastStreak = 0;
@@ -52,9 +52,9 @@ export class QualityMonitor {
         this.slowStreak = Math.max(0, this.slowStreak - 2);
       }
     } else {
-      if (workMs < 8) {
+      if (workMs < 10) {
         this.fastStreak++;
-        if (this.fastStreak >= 30) {
+        if (this.fastStreak >= 25) {
           this.tier = "high";
           this.slowStreak = 0;
           this.fastStreak = 0;

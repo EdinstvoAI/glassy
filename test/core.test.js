@@ -256,13 +256,13 @@ test("QualityMonitor adapts down on sustained slow frames and recovers on fast f
     assert.equal(monitor.sample(i % 2 === 0 ? 22 : 10), false);
   }
   assert.equal(monitor.tier, "high");
-  // 29 slow work frames (> 18ms) stay high, 30th steps down to low
-  for (let i = 0; i < 29; i++) assert.equal(monitor.sample(22), false);
-  assert.equal(monitor.sample(22), true);
+  // 44 slow work frames (> 28ms) stay high, 45th steps down to low
+  for (let i = 0; i < 44; i++) assert.equal(monitor.sample(32), false);
+  assert.equal(monitor.sample(32), true);
   assert.equal(monitor.tier, "low");
-  // 30 fast work frames (< 8ms) recover back to high
-  for (let i = 0; i < 29; i++) assert.equal(monitor.sample(5), false);
-  assert.equal(monitor.sample(5), true);
+  // 25 fast work frames (< 10ms) recover back to high
+  for (let i = 0; i < 24; i++) assert.equal(monitor.sample(6), false);
+  assert.equal(monitor.sample(6), true);
   assert.equal(monitor.tier, "high");
   assert.equal(resolveQuality("low", "high"), "low");
   assert.equal(resolveQuality("high", "low"), "high");
