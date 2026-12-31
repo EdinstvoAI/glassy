@@ -7,7 +7,7 @@ import { ClickEffectController, type ClickEffectConfig, type ClickEffectKind, re
 import { cornerRadius, lightVector, softPeak, uvTransform, readGeometry, shapeCodes, type GeometryLayer } from "./geometry.js";
 import { GeometryAtlas } from "./distance-field.js";
 import { type Motion, type MotionTempo, Shape, type ShapeBox, Spring, motionKeys, resolveMotion, still } from "./interaction.js";
-import { type Material, type MaterialLayer, type SceneLight, numericCssVars, readValue, resolveMaterial, sceneLayer, stackLayers } from "./material.js";
+import { type GlassVariant, type Material, type MaterialLayer, type SceneLight, numericCssVars, parseVariant, readValue, resolveMaterial, sceneLayer, stackLayers, variantPresets } from "./material.js";
 import { MaterialTransition, type MaterialTransitionOptions } from "./material-transition.js";
 import { type GlassQuality, QualityMonitor, type ResolvedQuality, onGlassQualityChange, parseQuality, resolveQuality } from "./quality.js";
 import { type OpticsBinding, ReactiveOpticsController, readReactiveConfig } from "./reactive.js";
@@ -49,6 +49,7 @@ export function parseDebugMode(value: string | null | undefined): DebugMode {
 export interface GlassOptions {
   material?: MaterialLayer;
   theme?: string;
+  variant?: GlassVariant;
   motion?: Partial<Motion>;
   source?: GlassSource;
   live?: boolean;
@@ -279,6 +280,11 @@ export class GlassSurface {
   private moreContrast = false;
   private reduceTransparency = false;
   private forcedColors = false;
+  private disabled = false;
+  private stateObserver: MutationObserver | null = null;
+  private readySettled: "webgl" | "css" | null = null;
+  private readyResolvers: ((engine: "webgl" | "css") => void)[] = [];
+  private lastDispatchedEngine: "webgl" | "css" | null = null;
   private adaptationTransition: AdaptiveTransition | null = null;
   private adaptationTarget: { base: Material; analysis: BackdropAnalysis; value: ReturnType<typeof adaptiveMaterial> } | null = null;
   private materialTransition: MaterialTransition | null = null;
@@ -310,13 +316,14 @@ export class GlassSurface {
   private lightDirBuf: [number, number] = [0, 0];
   private readonly checkCssTokens = () => {
     if (!this.connected) return;
+    const isDisabled = this.host.hasAttribute("disabled") || this.host.getAttribute("aria-disabled") === "true";
     const sig = this.readCssTokenSignature();
-    if (sig !== this.cssTokenSignature) this.restyle();
+    if (sig !== this.cssTokenSignature || isDisabled !== this.disabled) this.restyle();
   };
   private clickEffect = new ClickEffectController();
   private reactiveOptics: ReactiveOpticsController;
   private readonly onEffectDown = (event: PointerEvent) => {
-    if (!this.connected || this.failed || this.forcedColors || !event.isPrimary) return;
+    if (!this.connected || this.failed || this.forcedColors || this.disabled || !event.isPrimary) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     const res = this.clickEffect.onPointerDown(event.clientX, event.clientY, this.reduced);
     if (res === "ripple") {
@@ -337,7 +344,7 @@ export class GlassSurface {
     }
   };
   private readonly onEffectUp = () => {
-    if (!this.connected || this.failed || this.forcedColors) return;
+    if (!this.connected || this.failed || this.forcedColors || this.disabled) return;
     if (this.clickEffect.onPointerUp(this.reduced)) {
       this.syncEffectState();
       this.invalidate();
@@ -357,6 +364,11 @@ export class GlassSurface {
     this.failed = false;
     surfaces.add(this);
     this.visibility.observe(this.host);
+    this.stateObserver = new MutationObserver(this.checkCssTokens);
+    this.stateObserver.observe(this.host, {
+      attributes: true,
+      attributeFilter: ["class", "style", "disabled", "aria-disabled", "aria-selected", "aria-expanded", "aria-pressed", "aria-current", "data-state", "data-active"],
+    });
     for (const type of ["pointerenter", "pointerleave", "pointerdown", "pointerup", "focusin", "focusout"] as const) {
       this.host.addEventListener(type, this.checkCssTokens);
     }
@@ -391,8 +403,13 @@ export class GlassSurface {
     delete this.host.dataset.glassTone;
     delete this.host.dataset.glassQuality;
     delete this.host.dataset.glassQualityTransition;
+    delete this.host.dataset.glassDisabled;
     delete this.host.dataset.glassEffectActive;
     delete this.host.dataset.glassFrozen;
+    this.stateObserver?.disconnect();
+    this.stateObserver = null;
+    this.readySettled = null;
+    this.lastDispatchedEngine = null;
     this.reactiveOptics.destroy();
     this.host.removeEventListener("pointerdown", this.onEffectDown);
     removeEventListener("pointerup", this.onEffectUp);
@@ -465,6 +482,20 @@ export class GlassSurface {
     if (this.connected) this.restyle();
   }
 
+  whenReady(): Promise<"webgl" | "css"> {
+    if (this.readySettled) return Promise.resolve(this.readySettled);
+    return new Promise<"webgl" | "css">((resolve) => {
+      this.readyResolvers.push(resolve);
+    });
+  }
+
+  private resolveReady(engine: "webgl" | "css") {
+    this.readySettled = engine;
+    if (!this.readyResolvers.length) return;
+    const list = this.readyResolvers.splice(0);
+    for (let i = 0; i < list.length; i++) list[i](engine);
+  }
+
   show() {
     return this.transitionTo(1);
   }
@@ -490,6 +521,7 @@ export class GlassSurface {
   }
 
   triggerEffect(options?: { x?: number; y?: number; effect?: ClickEffectKind }) {
+    if (this.disabled) return false;
     const { x, y } = this.effectOrigin(options);
     const kind = options?.effect ?? this.clickEffect.config.effect;
     if (kind === "ripple") {
@@ -691,6 +723,7 @@ export class GlassSurface {
       }
       return;
     }
+    this.host.dispatchEvent(new CustomEvent("glass-quality", { detail: { quality: next, previous: prev }, bubbles: true }));
     if (!this.connected || !this.visible || this.reduced || this.signature === "") {
       this.renderQualityTier = next;
       this.qualityMix = targetMix;
@@ -715,7 +748,7 @@ export class GlassSurface {
   }
 
   private readCssTokenSignature(style = getComputedStyle(this.host)) {
-    let sig = `${style.getPropertyValue("--glass-theme")}|${style.getPropertyValue("--glass-material")}|${style.getPropertyValue("--glass-quality")}|${style.getPropertyValue("--glass-tint")}|${style.getPropertyValue("--glass-light-color")}|${style.getPropertyValue("--glass-text-color")}|${style.getPropertyValue("--glass-adaptation")}|${style.getPropertyValue("--glass-dispersion-mode")}`;
+    let sig = `${style.getPropertyValue("--glass-theme")}|${style.getPropertyValue("--glass-variant")}|${style.getPropertyValue("--glass-material")}|${style.getPropertyValue("--glass-quality")}|${style.getPropertyValue("--glass-tint")}|${style.getPropertyValue("--glass-light-color")}|${style.getPropertyValue("--glass-text-color")}|${style.getPropertyValue("--glass-adaptation")}|${style.getPropertyValue("--glass-dispersion-mode")}`;
     for (let i = 0; i < numericCssVars.length; i++) sig += `|${style.getPropertyValue(numericCssVars[i][1])}`;
     for (let i = 0; i < motionCssVars.length; i++) sig += `|${style.getPropertyValue(motionCssVars[i][1])}`;
     return sig;
@@ -731,8 +764,12 @@ export class GlassSurface {
       const value = style.getPropertyValue(cssVar);
       if (value) tokens[key] = readValue(key, value);
     }
+    const variant = this.options.variant ?? parseVariant(this.host.getAttribute("variant") ?? style.getPropertyValue("--glass-variant").trim());
+    const variantPreset = variant ? variantPresets[variant] : undefined;
     const themeName = style.getPropertyValue("--glass-theme").trim() || style.getPropertyValue("--glass-material").trim();
     const cssPreset = getGlassTheme(themeName);
+    this.disabled = this.host.hasAttribute("disabled") || this.host.getAttribute("aria-disabled") === "true";
+    this.host.toggleAttribute("data-glass-disabled", this.disabled);
     this.reduced = mqReducedMotion ? mqReducedMotion.matches : matchMedia("(prefers-reduced-motion: reduce)").matches;
     const cssQuality = parseQuality(style.getPropertyValue("--glass-quality").trim());
     this.applyQualityTarget(resolveQuality(this.options.quality ?? cssQuality, qualityMonitor.tier));
@@ -748,7 +785,10 @@ export class GlassSurface {
     if (dispersionMode) tokens.dispersionMode = dispersionMode;
     this.lastCssTokens = stackLayers(cssPreset, tokens as MaterialLayer);
     const optionTheme = this.options.theme ? getGlassTheme(this.options.theme) : undefined;
-    this.material = resolveMaterial(stackLayers(getGlobalGlassThemeLayer(), sceneMaterial, scene, this.lastCssTokens, optionTheme, this.options.material));
+    const baseMaterial = resolveMaterial(stackLayers(variantPreset?.material, getGlobalGlassThemeLayer(), sceneMaterial, scene, this.lastCssTokens, optionTheme, this.options.material));
+    this.material = this.disabled
+      ? { ...baseMaterial, glint: baseMaterial.glint * 0.55, light: baseMaterial.light * 0.65 }
+      : baseMaterial;
     this.moreContrast = mqMoreContrast ? mqMoreContrast.matches : matchMedia("(prefers-contrast: more)").matches;
     this.reduceTransparency = mqReducedTransparency ? mqReducedTransparency.matches : matchMedia("(prefers-reduced-transparency: reduce)").matches;
     const forcedColors = mqForcedColors ? mqForcedColors.matches : matchMedia("(forced-colors: active)").matches;
@@ -785,17 +825,18 @@ export class GlassSurface {
     }
     this.layer = parseInt(style.zIndex) || 0;
     this.clickEffect.configure(readClickEffect(this.host, this.options.clickEffect, style));
-    this.reactiveOptics.setReduced(this.reduced);
+    if (this.disabled) this.clickEffect.clear(true);
+    this.reactiveOptics.setReduced(this.reduced || this.disabled);
     this.reactiveOptics.configure(readReactiveConfig(this.host, style));
     this.tint = resolveTint(this.material.tint);
     this.lightColor = resolveTint(this.material.lightColor);
-    const base = resolveMotion(this.options.motion, readMotion(this.host, style));
+    const base = resolveMotion(variantPreset?.motion, this.options.motion, readMotion(this.host, style));
     const hostTempo = this.host.getAttribute("tempo") as MotionTempo | null;
     for (const shape of this.shapes.values()) {
       const { element } = shape;
       const cs = element === this.host ? style : getComputedStyle(element);
       const motion = element === this.host ? base : resolveMotion(base, readMotion(element, cs));
-      shape.motion = this.reduced ? { ...still, merge: motion.merge } : motion;
+      shape.motion = (this.reduced || this.disabled) ? { ...still, merge: motion.merge } : motion;
       shape.radius = cornerRadius(cs.borderTopLeftRadius, element.offsetWidth, element.offsetHeight);
       shape.radii = resolveRadii(
         [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius],
@@ -932,6 +973,11 @@ export class GlassSurface {
       if (this.host.dataset.glassQuality !== this.qualityTier) this.host.dataset.glassQuality = this.qualityTier;
       delete this.host.dataset.glassFallback;
       this.setEngine("webgl");
+      if (this.lastDispatchedEngine !== "webgl") {
+        this.lastDispatchedEngine = "webgl";
+        this.resolveReady("webgl");
+        this.host.dispatchEvent(new CustomEvent("glass-ready", { detail: { engine: "webgl" }, bubbles: true }));
+      }
       if (this.appear.settled) this.resolveAppearance();
     } catch (error) {
       if (!backdrop) this.diagnostic("glassBackdrop", "");
@@ -1296,6 +1342,13 @@ export class GlassSurface {
     }
     this.diagnostic("glassFallback", reason);
     this.setEngine("css");
+    if (kind !== "waiting") {
+      this.resolveReady("css");
+      if (this.lastDispatchedEngine !== "css") {
+        this.lastDispatchedEngine = "css";
+        this.host.dispatchEvent(new CustomEvent("glass-fallback", { detail: { reason, kind }, bubbles: true }));
+      }
+    }
     if (kind === "transient" || kind === "no-webgl") this.scheduleRecovery(kind);
   }
 
@@ -1393,7 +1446,9 @@ export function attachGlass(host: HTMLElement, options: GlassOptions = {}) {
   surface.connect();
   return {
     set: (next: GlassOptions) => surface.set(next),
+    refresh: () => surface.restyle(),
     invalidate: () => surface.retry(),
+    whenReady: () => surface.whenReady(),
     show: () => surface.show(),
     hide: () => surface.hide(),
     transitionTo: (target: string | MaterialLayer, options?: MaterialTransitionOptions) => surface.transitionMaterial(target, options),

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cornerRadius, fitBox, lightVector, softPeak, uvTransform } from "../dist/geometry.js";
 import { Spring, getMotionTempo, motionDefaults, resolveMotion, setMotionTempo } from "../dist/interaction.js";
-import { defaults, numericKeys, ranges, readValue, resolveMaterial, sceneLayer, stackLayers } from "../dist/material.js";
+import { defaults, numericKeys, parseVariant, ranges, readValue, resolveMaterial, sceneLayer, stackLayers, variantPresets } from "../dist/material.js";
 import { adaptiveMaterial, contrast, luminance } from "../dist/adaptation.js";
 import { resolveGeometry } from "../dist/geometry.js";
 import { distanceTransform } from "../dist/distance-field.js";
@@ -272,6 +272,20 @@ test("QualityMonitor adapts down on sustained slow frames and recovers on fast f
   assert.equal(resolveQuality(undefined, "high"), "low");
   setGlassQuality("auto");
   assert.equal(getGlassQuality(), "auto");
+});
+
+test("variantPresets resolve within valid ranges and parseVariant validates names", () => {
+  for (const name of ["button", "card", "dock", "pill", "sheet"]) {
+    assert.equal(parseVariant(name), name);
+    const preset = variantPresets[name];
+    assert.ok(preset && preset.material && preset.motion);
+    const resolved = resolveMaterial(preset.material);
+    for (const key of numericKeys) {
+      assert.ok(resolved[key] >= ranges[key][0] && resolved[key] <= ranges[key][1], `${name}.${key}`);
+    }
+  }
+  assert.equal(parseVariant("invalid"), undefined);
+  assert.equal(parseVariant(null), undefined);
 });
 
 test("MaterialTransition interpolates smoothly, clamps spring overshoot, and supports mid-flight retargeting", async () => {

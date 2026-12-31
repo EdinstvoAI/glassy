@@ -1,6 +1,6 @@
 export { EdinstvoGlass, EdinstvoGlassGroup, defineGlass, type DefineGlassOptions } from "./element.js";
 export { GlassSurface, attachGlass, setSceneLight, setSceneMaterial, getSceneMaterial, type DebugMode, type GlassInspection, type GlassOptions } from "./surface.js";
-export { type Material, type MaterialLayer, type NumericKey, type SceneLight, defaults, materialPresets, ranges, resolveMaterial } from "./material.js";
+export { type GlassVariant, type VariantPreset, type Material, type MaterialLayer, type NumericKey, type SceneLight, defaults, materialPresets, variantPresets, parseVariant, ranges, resolveMaterial } from "./material.js";
 export { MaterialTransition, type MaterialSnapshot, type MaterialTransitionOptions, type TransitionEasing } from "./material-transition.js";
 export { type Motion, type MotionTempo, motionDefaults, motionRanges, resolveMotion, setMotionTempo, getMotionTempo } from "./interaction.js";
 export type { GlassImage, GlassSource } from "./backdrop.js";

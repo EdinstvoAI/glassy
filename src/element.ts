@@ -1,7 +1,7 @@
 import type { GlassSource } from "./backdrop.js";
 import type { ClickEffectKind } from "./effects.js";
 import { motionKeys } from "./interaction.js";
-import { type MaterialLayer, kebab, numericKeys, readValue, stackLayers } from "./material.js";
+import { type GlassVariant, type MaterialLayer, kebab, numericKeys, parseVariant, readValue, stackLayers, variantPresets } from "./material.js";
 import type { MaterialTransitionOptions } from "./material-transition.js";
 import { parseQuality } from "./quality.js";
 import type { OpticsBinding } from "./reactive.js";
@@ -50,9 +50,20 @@ const css = `
   display: none;
 }
 :host(:not([data-glass-ready])) {
-  background: var(--glass-fallback, rgb(255 255 255 / .22));
-  -webkit-backdrop-filter: blur(16px) saturate(1.6);
-  backdrop-filter: blur(16px) saturate(1.6);
+  background-color: var(--glass-fallback, rgb(252 252 254 / .24));
+  background-image: var(--glass-sheen, linear-gradient(155deg, rgb(255 255 255 / .34) 0%, rgb(255 255 255 / .08) 42%, rgb(255 255 255 / .02) 100%));
+  box-shadow:
+    inset 0 1px 0 0 var(--glass-highlight, rgb(255 255 255 / .68)),
+    inset 0 -0.5px 0 0 var(--glass-edge-bottom, rgb(0 0 0 / .08)),
+    inset 0 0 0 0.5px var(--glass-edge, rgb(255 255 255 / .4));
+  -webkit-backdrop-filter: blur(var(--glass-blur, 14px)) saturate(var(--glass-saturate, 1.45));
+  backdrop-filter: blur(var(--glass-blur, 14px)) saturate(var(--glass-saturate, 1.45));
+}
+:host([data-glass-disabled]),
+:host([disabled]),
+:host([aria-disabled="true"]) {
+  opacity: .56;
+  cursor: not-allowed;
 }
 :host([data-grouped][data-engine="webgl"]) {
   background: none;
@@ -96,7 +107,7 @@ const css = `
 const materialAttributes = new Map(numericKeys.map((key) => [kebab(key), key]));
 
 export class EdinstvoGlass extends Base {
-  static observedAttributes = ["source", "live", "material", "theme", "quality", "debug", "click-effect", "click-mode", "effect-strength", "effect-duration", "effect-grain", "effect-width", "effect-spread", "effect-tint", "freeze", "freeze-frost", "freeze-duration", "freeze-grain", "freeze-tint", "reactive", "reactive-strength", "tint", "light-color", "adaptation", "foreground", "dispersion-mode", "shape", "curvature", "path", "view-box", "fill-rule", "appear", "layer", "tempo", ...motionKeys, ...materialAttributes.keys()];
+  static observedAttributes = ["source", "live", "material", "theme", "variant", "disabled", "quality", "debug", "click-effect", "click-mode", "effect-strength", "effect-duration", "effect-grain", "effect-width", "effect-spread", "effect-tint", "freeze", "freeze-frost", "freeze-duration", "freeze-grain", "freeze-tint", "reactive", "reactive-strength", "tint", "light-color", "adaptation", "foreground", "dispersion-mode", "shape", "curvature", "path", "view-box", "fill-rule", "appear", "layer", "tempo", ...motionKeys, ...materialAttributes.keys()];
 
   protected surface: GlassSurface;
   private group: EdinstvoGlassGroup | null = null;
@@ -196,6 +207,31 @@ export class EdinstvoGlass extends Base {
     return this.surface.hide();
   }
 
+  whenReady() {
+    return this.surface.whenReady();
+  }
+
+  refresh() {
+    this.surface.restyle();
+  }
+
+  /** Smoothly glides this glass element (e.g. a sliding tab indicator) to match a target element's bounds. */
+  snapTo(target: Element | null, options?: { inset?: number }) {
+    if (!target) return false;
+    const parent = (this.offsetParent as Element | null) ?? this.parentElement;
+    if (!parent) return false;
+    const tRect = target.getBoundingClientRect();
+    const pRect = parent.getBoundingClientRect();
+    const inset = options?.inset ?? 0;
+    this.style.left = `${tRect.left - pRect.left + inset}px`;
+    this.style.top = `${tRect.top - pRect.top + inset}px`;
+    this.style.width = `${Math.max(0, tRect.width - inset * 2)}px`;
+    this.style.height = `${Math.max(0, tRect.height - inset * 2)}px`;
+    if (this.group) this.group.refresh();
+    else this.surface.invalidate();
+    return true;
+  }
+
   transitionTo(target: string | MaterialLayer, options?: MaterialTransitionOptions) {
     const layer = typeof target === "string" ? getGlassTheme(target) : target;
     const next = stackLayers(this.composeMaterial(), layer);
@@ -281,6 +317,7 @@ export class EdinstvoGlass extends Base {
     if (layer !== null) this.style.zIndex = layer;
     this.surface.set({
       material: this.composeMaterial(),
+      variant: parseVariant(this.getAttribute("variant")),
       geometry: readGeometry(this),
       motion: this.parentGroup ? readMotion(this.parentGroup) : undefined,
       source: this.source,
@@ -344,10 +381,18 @@ export class EdinstvoGlassGroup extends EdinstvoGlass {
   refresh() {
     this.surface.restyle();
   }
+
+  /** Moves a child indicator (`[data-glass-indicator]` by default) to glide smoothly over `target`. */
+  moveIndicator(target: Element | null, indicatorSelector = "[data-glass-indicator]", options?: { inset?: number }) {
+    const indicator = this.querySelector<EdinstvoGlass>(indicatorSelector);
+    if (!indicator || typeof indicator.snapTo !== "function") return false;
+    return indicator.snapTo(target, options);
+  }
 }
 
 export interface DefineGlassOptions {
   theme?: string;
+  variant?: GlassVariant;
   material?: MaterialLayer;
 }
 
@@ -361,7 +406,11 @@ export function defineGlass(tag = "edinstvo-glass", options?: DefineGlassOptions
   if (!VALID_CUSTOM_TAG.test(tag) || RESERVED_TAGS.has(tag) || tag.length > 64) {
     throw new Error(`@edinstvo/glass: invalid custom element tag "${tag}".`);
   }
-  const resolveDefault = () => stackLayers(getGlassTheme(options?.theme), options?.material);
+  const resolveDefault = () => stackLayers(
+    options?.variant ? variantPresets[options.variant]?.material : undefined,
+    getGlassTheme(options?.theme),
+    options?.material,
+  );
   if (!customElements.get(`${tag}-group`)) {
     customElements.define(`${tag}-group`, class extends EdinstvoGlassGroup {
       protected get defaultMaterialLayer() { return resolveDefault(); }

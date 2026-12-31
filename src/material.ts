@@ -89,6 +89,67 @@ export const materialPresets = Object.freeze({
   } satisfies MaterialLayer),
 });
 
+export type GlassVariant = "button" | "card" | "dock" | "pill" | "sheet";
+
+export interface VariantPreset {
+  readonly material: MaterialLayer;
+  readonly motion: Readonly<{
+    press?: number;
+    jelly?: number;
+    glow?: number;
+    follow?: number;
+    merge?: number;
+  }>;
+}
+
+/** Balanced optical + motion role presets for common UI surfaces. */
+export const variantPresets: Readonly<Record<GlassVariant, VariantPreset>> = Object.freeze({
+  button: Object.freeze({
+    material: Object.freeze({
+      thickness: 22, depth: 10, refraction: 0.9, frost: 0.06,
+      transparency: 0.97, glint: 0.6, rim: 0.2, strokeThickness: 0.85,
+      light: 0.28, reflection: 0.16,
+    } satisfies MaterialLayer),
+    motion: Object.freeze({ press: 0.7, jelly: 0.75, glow: 0.65, follow: 0.6 }),
+  }),
+  card: Object.freeze({
+    material: Object.freeze({
+      thickness: 20, depth: 14, refraction: 0.78, frost: 0.14,
+      transparency: 0.95, glint: 0.4, rim: 0.18, strokeThickness: 0.8,
+      adaptation: "full", adaptationStrength: 0.75,
+    } satisfies MaterialLayer),
+    motion: Object.freeze({ press: 0.25, jelly: 0.35, glow: 0.4, follow: 0.35 }),
+  }),
+  dock: Object.freeze({
+    material: Object.freeze({
+      thickness: 26, depth: 14, refraction: 0.92, frost: 0.09,
+      transparency: 0.96, glint: 0.55, reflection: 0.22, envLight: 0.45,
+      rim: 0.16, strokeThickness: 0.75,
+    } satisfies MaterialLayer),
+    motion: Object.freeze({ press: 0.4, jelly: 0.5, merge: 24, follow: 0.5 }),
+  }),
+  pill: Object.freeze({
+    material: Object.freeze({
+      thickness: 18, depth: 9, refraction: 0.86, frost: 0.08,
+      transparency: 0.97, glint: 0.55, rim: 0.22, strokeThickness: 0.8,
+    } satisfies MaterialLayer),
+    motion: Object.freeze({ press: 0.55, jelly: 0.65, glow: 0.55 }),
+  }),
+  sheet: Object.freeze({
+    material: Object.freeze({
+      thickness: 16, depth: 16, refraction: 0.68, frost: 0.26,
+      transparency: 0.92, glint: 0.32, rim: 0.14, strokeThickness: 0.75,
+      adaptation: "full", adaptationStrength: 0.85,
+    } satisfies MaterialLayer),
+    motion: Object.freeze({ press: 0, jelly: 0.15, glow: 0.2, follow: 0.2 }),
+  }),
+});
+
+export function parseVariant(value: string | null | undefined): GlassVariant | undefined {
+  if (value === "button" || value === "card" || value === "dock" || value === "pill" || value === "sheet") return value;
+  return undefined;
+}
+
 export const clampValue = (key: NumericKey, value: number) => {
   const [min, max] = ranges[key];
   return Math.min(max, Math.max(min, value));

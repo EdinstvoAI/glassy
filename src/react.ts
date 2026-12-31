@@ -13,7 +13,7 @@ import type { ClickEffectKind, ClickEffectMode } from "./effects.js";
 import { defineGlass, type EdinstvoGlass, type EdinstvoGlassGroup } from "./element.js";
 import type { GeometryLayer, GlassShape } from "./geometry.js";
 import type { MotionTempo } from "./interaction.js";
-import { kebab, type MaterialLayer } from "./material.js";
+import { kebab, type GlassVariant, type MaterialLayer } from "./material.js";
 import type { GlassQuality } from "./quality.js";
 import type { ReactiveSource } from "./reactive.js";
 import type { DebugMode } from "./surface.js";
@@ -28,6 +28,8 @@ export interface GlassProps {
   source?: GlassSource;
   material?: string | MaterialLayer;
   theme?: string;
+  variant?: GlassVariant;
+  disabled?: boolean;
   geometry?: GeometryLayer;
   quality?: GlassQuality;
   debug?: DebugMode;
@@ -134,6 +136,7 @@ function mapProps(props: GlassProps) {
     geometry,
     ripple,
     freeze,
+    disabled,
     appear,
     live,
     viewBox,
@@ -148,6 +151,7 @@ function mapProps(props: GlassProps) {
   else if (typeof ripple === "number") attrs.ripple = String(ripple);
   if (freeze === true) attrs.freeze = "";
   else if (typeof freeze === "string") attrs.freeze = freeze;
+  if (disabled) attrs.disabled = "";
   if (appear) attrs.appear = "";
   if (live !== undefined) attrs.live = String(live);
   if (viewBox !== undefined) attrs["view-box"] = Array.isArray(viewBox) ? viewBox.join(" ") : viewBox;
