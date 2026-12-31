@@ -5,7 +5,7 @@ import { type GlassVariant, type MaterialLayer, kebab, numericKeys, parseVariant
 import type { MaterialTransitionOptions } from "./material-transition.js";
 import { parseQuality } from "./quality.js";
 import type { OpticsBinding } from "./reactive.js";
-import { GlassSurface, parseDebugMode, placeCanvas, readMotion } from "./surface.js";
+import { GlassSurface, parseDebugMode, parseEngineMode, placeCanvas, readMotion } from "./surface.js";
 import { getGlassTheme } from "./themes.js";
 import { readGeometry, resolveGeometry, type GeometryLayer } from "./geometry.js";
 
@@ -54,6 +54,7 @@ const css = `
   background-image: var(--_glass-fb-sheen, var(--glass-sheen, linear-gradient(155deg, rgb(255 255 255 / .34) 0%, rgb(255 255 255 / .08) 42%, rgb(255 255 255 / .02) 100%)));
   box-shadow:
     var(--_glass-fb-shadow, var(--glass-shadow, 0 1px 2px rgb(0 0 0 / .06), 0 12px 32px -4px rgb(0 0 0 / .14))),
+    var(--_glass-fb-bevel, inset 0 2px 10px rgb(255 255 255 / .12)),
     inset 0 1px 0 0 var(--_glass-fb-highlight, var(--glass-highlight, rgb(255 255 255 / .68))),
     inset 0 -0.5px 0 0 var(--glass-edge-bottom, rgb(0 0 0 / .08)),
     inset 0 0 0 var(--_glass-fb-edge-w, 0.5px) var(--_glass-fb-edge, var(--glass-edge, rgb(255 255 255 / .4)));
@@ -108,7 +109,7 @@ const css = `
 const materialAttributes = new Map(numericKeys.map((key) => [kebab(key), key]));
 
 export class EdinstvoGlass extends Base {
-  static observedAttributes = ["source", "live", "material", "theme", "variant", "disabled", "quality", "debug", "click-effect", "click-mode", "effect-strength", "effect-duration", "effect-grain", "effect-width", "effect-spread", "effect-tint", "freeze", "freeze-frost", "freeze-duration", "freeze-grain", "freeze-tint", "reactive", "reactive-strength", "tint", "light-color", "adaptation", "foreground", "dispersion-mode", "shape", "curvature", "path", "view-box", "fill-rule", "appear", "layer", "tempo", ...motionKeys, ...materialAttributes.keys()];
+  static observedAttributes = ["source", "live", "material", "theme", "variant", "engine", "disabled", "quality", "debug", "click-effect", "click-mode", "effect-strength", "effect-duration", "effect-grain", "effect-width", "effect-spread", "effect-tint", "freeze", "freeze-frost", "freeze-duration", "freeze-grain", "freeze-tint", "reactive", "reactive-strength", "tint", "light-color", "adaptation", "foreground", "dispersion-mode", "shape", "curvature", "path", "view-box", "fill-rule", "appear", "layer", "tempo", ...motionKeys, ...materialAttributes.keys()];
 
   protected surface: GlassSurface;
   private group: EdinstvoGlassGroup | null = null;
@@ -319,6 +320,7 @@ export class EdinstvoGlass extends Base {
     this.surface.set({
       material: this.composeMaterial(),
       variant: parseVariant(this.getAttribute("variant")),
+      engine: parseEngineMode(this.getAttribute("engine")),
       geometry: readGeometry(this),
       motion: this.parentGroup ? readMotion(this.parentGroup) : undefined,
       source: this.source,

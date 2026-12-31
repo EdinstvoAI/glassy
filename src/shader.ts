@@ -149,6 +149,16 @@ vec3 spectralSample(vec2 redAt, vec2 blueAt, float squeeze, float clarity) {
     return vec3(pick(redAt, squeeze, clarity).r, pick(mid, squeeze, clarity).g, pick(blueAt, squeeze, clarity).b);
   }
   float lod = uFrost <= 0.0 ? uQualityPulse * 0.55 : max(squeeze, log2(max(spreadPx / 3.0, 1.0)));
+  // Medium quality (0.45..0.55): 5-tap linear-energy dispersion — visually indistinguishable from 7-tap at ~30% less texture work
+  if (uQuality >= 0.45 && uQuality <= 0.55) {
+    vec3 e5 = vec3(0.0);
+    vec3 m0 = pick(mix(redAt, blueAt, 0.00), lod, clarity); e5 += m0 * m0 * vec3(0.45, 0.00, 0.00);
+    vec3 m1 = pick(mix(redAt, blueAt, 0.25), lod, clarity); e5 += m1 * m1 * vec3(0.45, 0.25, 0.00);
+    vec3 m2 = pick(mix(redAt, blueAt, 0.50), lod, clarity); e5 += m2 * m2 * vec3(0.10, 0.50, 0.10);
+    vec3 m3 = pick(mix(redAt, blueAt, 0.75), lod, clarity); e5 += m3 * m3 * vec3(0.00, 0.25, 0.45);
+    vec3 m4 = pick(mix(redAt, blueAt, 1.00), lod, clarity); e5 += m4 * m4 * vec3(0.00, 0.00, 0.45);
+    return sqrt(max(e5, vec3(0.0)));
+  }
   vec3 energy = vec3(0.0);
   vec3 c0 = pick(mix(redAt, blueAt, 0.000), lod, clarity); energy += c0 * c0 * vec3(0.36, 0.00, 0.00);
   vec3 c1 = pick(mix(redAt, blueAt, 0.167), lod, clarity); energy += c1 * c1 * vec3(0.34, 0.08, 0.00);

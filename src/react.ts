@@ -16,7 +16,7 @@ import type { MotionTempo } from "./interaction.js";
 import { kebab, type GlassVariant, type MaterialLayer } from "./material.js";
 import type { GlassQuality } from "./quality.js";
 import type { ReactiveSource } from "./reactive.js";
-import type { DebugMode } from "./surface.js";
+import type { DebugMode, GlassEngineMode } from "./surface.js";
 
 export type GlassPresetName = "regular" | "clear";
 
@@ -29,6 +29,7 @@ export interface GlassProps {
   material?: string | MaterialLayer;
   theme?: string;
   variant?: GlassVariant;
+  engine?: GlassEngineMode;
   disabled?: boolean;
   geometry?: GeometryLayer;
   quality?: GlassQuality;

@@ -9,7 +9,7 @@ import { GeometryAtlas } from "./distance-field.js";
 import { type Motion, type MotionTempo, Shape, type ShapeBox, Spring, motionKeys, resolveMotion, still } from "./interaction.js";
 import { type GlassVariant, type Material, type MaterialLayer, type SceneLight, computeCssFallbackVars, numericCssVars, parseVariant, readValue, resolveMaterial, sceneLayer, stackLayers, variantPresets } from "./material.js";
 import { MaterialTransition, type MaterialTransitionOptions } from "./material-transition.js";
-import { type GlassQuality, QualityMonitor, type ResolvedQuality, onGlassQualityChange, parseQuality, resolveQuality } from "./quality.js";
+import { type GlassQuality, QualityMonitor, type ResolvedQuality, onGlassQualityChange, parseQuality, qualityToNumber, resolveQuality } from "./quality.js";
 import { type OpticsBinding, ReactiveOpticsController, readReactiveConfig } from "./reactive.js";
 import { Renderer, maxShapes } from "./renderer.js";
 import { getGlassTheme, getGlobalGlassThemeLayer, onGlassThemeChange } from "./themes.js";
@@ -46,10 +46,18 @@ export function parseDebugMode(value: string | null | undefined): DebugMode {
   return "off";
 }
 
+export type GlassEngineMode = "auto" | "webgl" | "css";
+
+export function parseEngineMode(value: string | null | undefined): GlassEngineMode | undefined {
+  if (value === "auto" || value === "webgl" || value === "css") return value;
+  return undefined;
+}
+
 export interface GlassOptions {
   material?: MaterialLayer;
   theme?: string;
   variant?: GlassVariant;
+  engine?: GlassEngineMode;
   motion?: Partial<Motion>;
   source?: GlassSource;
   live?: boolean;
@@ -101,10 +109,10 @@ function clearQualityIdleTimer() {
 }
 
 function scheduleQualityIdleRecovery() {
-  if (qualityMonitor.tier !== "low" || qualityIdleTimer !== null) return;
+  if (qualityMonitor.tier === "high" || qualityIdleTimer !== null) return;
   qualityIdleTimer = setTimeout(() => {
     qualityIdleTimer = null;
-    if (qualityMonitor.tier !== "low") return;
+    if (qualityMonitor.tier === "high") return;
     qualityMonitor.reset();
     for (const surface of surfaces) surface.syncQuality(true);
   }, 1500);
@@ -136,7 +144,7 @@ function tick(now: number) {
       for (const surface of surfaces) surface.syncQuality(recovering);
     }
     wake();
-  } else if (qualityMonitor.tier === "low") {
+  } else if (qualityMonitor.tier !== "high") {
     scheduleQualityIdleRecovery();
   }
 }
@@ -204,7 +212,7 @@ function listen() {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
     clearQualityIdleTimer();
-    if (qualityMonitor.tier === "low") {
+    if (qualityMonitor.tier !== "high") {
       qualityMonitor.reset();
       for (const surface of surfaces) surface.syncQuality(true);
     }
@@ -280,6 +288,7 @@ export class GlassSurface {
   private moreContrast = false;
   private reduceTransparency = false;
   private forcedColors = false;
+  private forceCssEngine = false;
   private disabled = false;
   private stateObserver: MutationObserver | null = null;
   private readySettled: "webgl" | "css" | null = null;
@@ -716,7 +725,7 @@ export class GlassSurface {
     const prev = this.qualityTier;
     this.qualityTier = next;
     if (this.host.dataset.glassQuality !== next) this.host.dataset.glassQuality = next;
-    const targetMix = next === "high" ? 1 : 0;
+    const targetMix = qualityToNumber(next);
     if (prev === next) {
       if (this.qualityAnim === 0) {
         this.renderQualityTier = next;
@@ -793,13 +802,17 @@ export class GlassSurface {
     this.moreContrast = mqMoreContrast ? mqMoreContrast.matches : matchMedia("(prefers-contrast: more)").matches;
     this.reduceTransparency = mqReducedTransparency ? mqReducedTransparency.matches : matchMedia("(prefers-reduced-transparency: reduce)").matches;
     const forcedColors = mqForcedColors ? mqForcedColors.matches : matchMedia("(forced-colors: active)").matches;
-    if (forcedColors !== this.forcedColors) {
+    const engineMode = this.options.engine ?? parseEngineMode(this.host.getAttribute("engine") ?? style.getPropertyValue("--glass-engine").trim()) ?? "auto";
+    const forceCss = engineMode === "css";
+    if (forcedColors !== this.forcedColors || forceCss !== this.forceCssEngine) {
       this.clearRecoveryTimer();
       this.recoveryAttempts = 0;
       this.failed = false;
     }
     this.forcedColors = forcedColors;
+    this.forceCssEngine = forceCss;
     if (forcedColors) this.fallBack("Forced colors are active.", "forced-colors");
+    else if (forceCss) this.fallBack("CSS engine requested.", "forced-colors");
     else if (this.failed && this.fallbackKind === "transient") {
       this.clearRecoveryTimer();
       this.recoveryAttempts = 0;
@@ -1051,7 +1064,8 @@ export class GlassSurface {
     const paintStart = performance.now();
     this.lastBackdrop = { kind: source.kind, width: source.width, height: source.height, live: source.live };
     this.lastBackdropImage = source.image;
-    const dpr = Math.min(devicePixelRatio || 1, this.renderQualityTier === "low" ? 1 : 2);
+    const dprCap = this.renderQualityTier === "low" ? 1 : this.renderQualityTier === "medium" ? 1.5 : 2;
+    const dpr = Math.min(devicePixelRatio || 1, dprCap);
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (let i = 0; i < list.length; i++) {
       const b = list[i];
@@ -1272,6 +1286,7 @@ export class GlassSurface {
       material,
       diagnostic: debugCodes[parseDebugMode(this.options.debug)],
       lowQuality: this.renderQualityTier === "low",
+      blurLimit: this.renderQualityTier === "low" ? 512 : this.renderQualityTier === "medium" ? 768 : 1024,
       qualityMix: this.qualityMix,
       qualityPulse: this.qualityAnim > 0 ? Math.sin(this.qualityAnim * Math.PI) : 0,
     });
@@ -1315,7 +1330,7 @@ export class GlassSurface {
 
   private clearCssFallbackVars() {
     const s = this.host.style;
-    for (const k of ["--_glass-fb-bg", "--_glass-fb-sheen", "--_glass-fb-blur", "--_glass-fb-saturate", "--_glass-fb-brightness", "--_glass-fb-highlight", "--_glass-fb-edge", "--_glass-fb-edge-w", "--_glass-fb-shadow"]) {
+    for (const k of ["--_glass-fb-bg", "--_glass-fb-sheen", "--_glass-fb-blur", "--_glass-fb-saturate", "--_glass-fb-brightness", "--_glass-fb-highlight", "--_glass-fb-edge", "--_glass-fb-edge-w", "--_glass-fb-shadow", "--_glass-fb-bevel"]) {
       s.removeProperty(k);
     }
   }

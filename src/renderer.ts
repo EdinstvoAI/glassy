@@ -34,6 +34,7 @@ export interface DrawJob {
   paths?: PathField;
   diagnostic?: 0 | 1 | 2 | 3 | 4;
   lowQuality?: boolean;
+  blurLimit?: number;
   qualityMix?: number;
   qualityPulse?: number;
 }
@@ -191,12 +192,11 @@ export class Renderer {
   }
 
   /** Gaussian at a size where sigma is 3 texels, so any strength costs the same 17 taps per axis. */
-  private blurred(entry: Texture, sigma: number, lowQuality = false) {
+  private blurred(entry: Texture, sigma: number, blurLimit = maxBlurSide) {
     const { gl } = this;
-    const blurLimit = lowQuality ? 512 : maxBlurSide;
     const safeSigma = Math.max(sigma, 0.25);
     const quantSigma = Math.pow(2, Math.round(Math.log2(safeSigma) * 8) / 8);
-    const key = quantSigma + (lowQuality ? 0.0001 : 0);
+    const key = quantSigma + blurLimit * 1e-6;
     const cached = entry.blurs.get(key);
     if (cached && cached.frame === entry.frame && cached.version === entry.version) return cached.texture;
     if (cached) { entry.blurs.delete(key); entry.blurs.set(key, cached); }
@@ -440,7 +440,8 @@ export class Renderer {
     if (m.frost > 0) {
       const texels = Math.max(job.uvPerPixel[0] * texture.width, job.uvPerPixel[1] * texture.height);
       const sigma = (m.frost * m.frost * 18 + m.frost * 4) * job.dpr * texels;
-      const frosted = this.blurred(texture, sigma, job.lowQuality);
+      const blurLimit = job.blurLimit ?? (job.lowQuality ? 512 : maxBlurSide);
+      const frosted = this.blurred(texture, sigma, blurLimit);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, frosted);
       gl.activeTexture(gl.TEXTURE0);

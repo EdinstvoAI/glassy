@@ -225,6 +225,7 @@ export interface CssFallbackVars {
   "--_glass-fb-edge": string;
   "--_glass-fb-edge-w": string;
   "--_glass-fb-shadow": string;
+  "--_glass-fb-bevel": string;
 }
 
 /** Projects a resolved WebGL Material + tint/light colors into matching CSS fallback variables. */
@@ -241,23 +242,43 @@ export function computeCssFallbackVars(
   const lb = Math.round(Math.max(0, Math.min(1, lightColor[2])) * 255);
 
   const blurPx = material.frost <= 0.001 ? 0 : material.frost * material.frost * 22 + material.frost * 8;
-  const opacityBase = (1 - material.transparency) + material.frost * 0.22 + (material.frost <= 0.001 ? 0.04 : 0.12);
-  const bgAlpha = Math.max(0.03, Math.min(0.92, opacityBase));
+  // Match WebGL transparency closely so tinted glass feels optical rather than chalky
+  const opacityBase = (1 - material.transparency) * 0.9 + material.frost * 0.14 + (material.frost <= 0.001 ? 0.03 : 0.08);
+  const bgAlpha = Math.max(0.025, Math.min(0.88, opacityBase));
   const sheenAngle = ((material.lightAngle + 180) % 360 + 360) % 360;
-  const sheenTop = Math.min(0.65, (0.08 + material.light * 0.42 + material.glint * 0.18));
-  const sheenMid = sheenTop * 0.26;
-  const hiAlpha = Math.min(0.88, 0.12 + material.glint * 0.55 + material.rim * 0.45);
-  const edgeAlpha = material.strokeThickness <= 0.01 ? 0 : Math.min(0.75, 0.1 + material.rim * 0.6 + material.light * 0.2);
-  const edgeW = material.strokeThickness <= 0.01 ? 0 : Math.max(0.5, Math.min(4, material.strokeThickness * 0.75));
-  const saturate = 1 + material.refraction * 0.35 + material.frost * 0.25;
-  const brightness = 1 + material.lift * 0.25;
-  const shadow = material.shadow <= 0.01
-    ? "none"
-    : `0 1px 2px rgb(0 0 0 / ${(material.shadow * 0.28).toFixed(2)}), 0 12px 32px -4px rgb(0 0 0 / ${(material.shadow * 0.62).toFixed(2)})`;
+  const softSpread = Math.round(36 + material.lightSoftness * 28);
+  const sheenTop = Math.min(0.58, (0.06 + material.light * 0.36 + material.glint * 0.16) * (1 - material.lightDiffusion * 0.25));
+  const sheenMid = sheenTop * (0.24 + material.lightDiffusion * 0.2);
+  const hiAlpha = Math.min(0.9, 0.1 + material.glint * 0.52 + material.rim * 0.45);
+  const edgeAlpha = material.strokeThickness <= 0.01 ? 0 : Math.min(0.82, 0.08 + material.rim * 0.62 + material.light * 0.22);
+  const edgeW = material.strokeThickness <= 0.01 ? 0 : Math.max(0.5, Math.min(4, material.strokeThickness * 0.85));
+  const saturate = 1 + material.refraction * 0.38 + material.frost * 0.22;
+  const brightness = 1 + material.lift * 0.28;
+
+  // Inner optical bevel thickness & depth + outer bloom glow
+  const bevelSpread = Math.max(2, Math.min(28, material.depth * 0.7 + material.thickness * 0.22));
+  const bevelLightAlpha = Math.min(0.45, (0.05 + material.light * 0.22 + material.glint * 0.18) * (0.5 + 0.5 * Math.min(1, material.thickness / 24)));
+  const bevelShadeAlpha = Math.min(0.32, 0.04 + (material.depth / 96) * 0.22 + material.shadow * 0.12);
+  const rad = (material.lightAngle * Math.PI) / 180;
+  const bx = Math.round(Math.sin(rad) * Math.min(6, bevelSpread * 0.35));
+  const by = Math.round(-Math.cos(rad) * Math.min(6, bevelSpread * 0.35));
+  const bevel = `inset ${bx}px ${by}px ${bevelSpread.toFixed(1)}px rgb(${lr} ${lg} ${lb} / ${bevelLightAlpha.toFixed(3)}), inset ${-bx}px ${-by}px ${(bevelSpread * 0.85).toFixed(1)}px rgb(0 0 0 / ${bevelShadeAlpha.toFixed(3)})`;
+
+  const shadows: string[] = [];
+  if (material.shadow > 0.01) {
+    shadows.push(`0 1px 2px rgb(0 0 0 / ${(material.shadow * 0.28).toFixed(2)})`);
+    shadows.push(`0 12px 32px -4px rgb(0 0 0 / ${(material.shadow * 0.62).toFixed(2)})`);
+  }
+  if (material.bloom > 0.01 && material.light > 0.01) {
+    const bloomPx = Math.round(12 + material.bloom * 24);
+    const bloomAlpha = Math.min(0.42, material.bloom * material.light * 0.55);
+    shadows.push(`0 0 ${bloomPx}px rgb(${lr} ${lg} ${lb} / ${bloomAlpha.toFixed(3)})`);
+  }
+  const shadow = shadows.length ? shadows.join(", ") : "none";
 
   return {
     "--_glass-fb-bg": `rgb(${tr} ${tg} ${tb} / ${bgAlpha.toFixed(3)})`,
-    "--_glass-fb-sheen": `linear-gradient(${sheenAngle.toFixed(0)}deg, rgb(${lr} ${lg} ${lb} / ${sheenTop.toFixed(3)}) 0%, rgb(${lr} ${lg} ${lb} / ${sheenMid.toFixed(3)}) 42%, rgb(${lr} ${lg} ${lb} / 0) 100%)`,
+    "--_glass-fb-sheen": `linear-gradient(${sheenAngle.toFixed(0)}deg, rgb(${lr} ${lg} ${lb} / ${sheenTop.toFixed(3)}) 0%, rgb(${lr} ${lg} ${lb} / ${sheenMid.toFixed(3)}) ${softSpread}%, rgb(${lr} ${lg} ${lb} / 0) 100%)`,
     "--_glass-fb-blur": `${blurPx.toFixed(1)}px`,
     "--_glass-fb-saturate": saturate.toFixed(2),
     "--_glass-fb-brightness": brightness.toFixed(2),
@@ -265,5 +286,6 @@ export function computeCssFallbackVars(
     "--_glass-fb-edge": `rgb(${lr} ${lg} ${lb} / ${edgeAlpha.toFixed(3)})`,
     "--_glass-fb-edge-w": `${edgeW.toFixed(2)}px`,
     "--_glass-fb-shadow": shadow,
+    "--_glass-fb-bevel": bevel,
   };
 }

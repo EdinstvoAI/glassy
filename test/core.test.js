@@ -253,20 +253,27 @@ test("QualityMonitor adapts down on sustained slow frames and recovers on fast f
   assert.equal(monitor.sample(500), false);
   assert.equal(monitor.tier, "high");
   for (let i = 0; i < 40; i++) {
-    assert.equal(monitor.sample(i % 2 === 0 ? 22 : 10), false);
+    assert.equal(monitor.sample(i % 2 === 0 ? 32 : 10), false);
   }
   assert.equal(monitor.tier, "high");
-  // 44 slow work frames (> 28ms) stay high, 45th steps down to low
+  // 45 slow work frames (> 28ms) step high -> medium, another 45 step medium -> low
+  for (let i = 0; i < 44; i++) assert.equal(monitor.sample(32), false);
+  assert.equal(monitor.sample(32), true);
+  assert.equal(monitor.tier, "medium");
   for (let i = 0; i < 44; i++) assert.equal(monitor.sample(32), false);
   assert.equal(monitor.sample(32), true);
   assert.equal(monitor.tier, "low");
-  // 25 fast work frames (< 10ms) recover back to high
+  // 25 fast work frames (< 10ms) recover low -> medium -> high
+  for (let i = 0; i < 24; i++) assert.equal(monitor.sample(6), false);
+  assert.equal(monitor.sample(6), true);
+  assert.equal(monitor.tier, "medium");
   for (let i = 0; i < 24; i++) assert.equal(monitor.sample(6), false);
   assert.equal(monitor.sample(6), true);
   assert.equal(monitor.tier, "high");
   assert.equal(resolveQuality("low", "high"), "low");
+  assert.equal(resolveQuality("medium", "high"), "medium");
   assert.equal(resolveQuality("high", "low"), "high");
-  assert.equal(resolveQuality("auto", "low"), "low");
+  assert.equal(resolveQuality("auto", "medium"), "medium");
   setGlassQuality("low");
   assert.equal(getGlassQuality(), "low");
   assert.equal(resolveQuality(undefined, "high"), "low");
@@ -289,7 +296,7 @@ test("variantPresets resolve within valid ranges and parseVariant validates name
 });
 
 test("computeCssFallbackVars mirrors WebGL material properties into CSS fallback tokens", () => {
-  const clear = computeCssFallbackVars(resolveMaterial({ frost: 0, transparency: 1, shadow: 0, strokeThickness: 0 }), [1, 1, 1], [1, 1, 1]);
+  const clear = computeCssFallbackVars(resolveMaterial({ frost: 0, transparency: 1, shadow: 0, bloom: 0, strokeThickness: 0 }), [1, 1, 1], [1, 1, 1]);
   assert.equal(clear["--_glass-fb-blur"], "0.0px");
   assert.equal(clear["--_glass-fb-shadow"], "none");
   assert.equal(clear["--_glass-fb-edge-w"], "0.00px");
