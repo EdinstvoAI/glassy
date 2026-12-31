@@ -18,7 +18,8 @@ uniform vec4 uTints[MAX_SHAPES];
 uniform vec2 uPathGrid;
 uniform float uIor;
 uniform bool uPhysicalDispersion;
-uniform bool uLowQuality;
+uniform float uQuality;
+uniform float uQualityPulse;
 uniform int uDiagnostic;
 uniform int uCount;
 uniform vec2 uCanvas, uUvOrigin, uUvPerPx, uTexSize, uLightDir;
@@ -33,8 +34,7 @@ float cornerFor(vec2 p, vec4 r) {
   return p.y > 0.0 ? rs.y : rs.x;
 }
 
-float roundedBox(vec2 p, vec2 b, vec4 r) {
-  float cr = cornerFor(p, r);
+float roundedBox(vec2 p, vec2 b, float cr) {
   vec2 q = abs(p) - b + cr;
   return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - cr;
 }
@@ -49,9 +49,9 @@ float blend(float a, float b, float k) {
   return min(a, b) - h * h * k * 0.25;
 }
 
-vec2 shapeDistance(vec2 p, vec2 b, int index) {
+vec2 shapeDistance(vec2 p, vec2 b, int index, float cr) {
   float kind = uForms[index].z;
-  if (kind < 0.5) return vec2(roundedBox(p, b, uRadii[index]), 0.0);
+  if (kind < 0.5) return vec2(roundedBox(p, b, cr), 0.0);
   if (kind > 3.5) { float d = length(p) - min(b.x, b.y); return vec2(d, -d); }
   if (kind > 2.5) {
     float aspect = max(uForms[index].w, 0.001);
@@ -86,7 +86,7 @@ vec2 field(vec2 p) {
     vec2 c = p - uBoxes[i].xy;
     vec2 b = uBoxes[i].zw;
     float r = cornerFor(c, uRadii[i]);
-    vec2 shape = shapeDistance(c, b, i);
+    vec2 shape = shapeDistance(c, b, i, r);
     float own = shape.x;
     float smoothOwn = own;
     if (own < 0.0) {
@@ -117,7 +117,7 @@ vec4 blendShapeMaterial(vec2 p) {
     if (i >= uCount) break;
     vec2 c = p - uBoxes[i].xy;
     vec2 b = uBoxes[i].zw;
-    float own = shapeDistance(c, b, i).x;
+    float own = shapeDistance(c, b, i, cornerFor(c, uRadii[i])).x;
     float k = max(uForms[i].y * 0.65, 6.0 * uDpr);
     float w = exp(-max(own, 0.0) / k);
     acc += uTints[i] * w;
@@ -143,11 +143,25 @@ vec3 pick(vec2 px, float lod, float clarity) {
 // 7-tap spectral dispersion in approximate linear energy space (sqrt(sum(c^2 * w))) for luminous prism edges without dark sRGB halos
 vec3 spectralSample(vec2 redAt, vec2 blueAt, float squeeze, float clarity) {
   float spreadPx = length(blueAt - redAt);
-  if (uLowQuality || spreadPx < 0.2) {
+  if (spreadPx < 0.02) return pick((redAt + blueAt) * 0.5, squeeze, clarity);
+  if (uQuality <= 0.01 || spreadPx < 0.2) {
     vec2 mid = (redAt + blueAt) * 0.5;
     return vec3(pick(redAt, squeeze, clarity).r, pick(mid, squeeze, clarity).g, pick(blueAt, squeeze, clarity).b);
   }
-  float lod = uFrost <= 0.0 ? 0.0 : max(squeeze, log2(max(spreadPx / 3.0, 1.0)));
+  float lod = uFrost <= 0.0 ? uQualityPulse * 0.55 : max(squeeze, log2(max(spreadPx / 3.0, 1.0)));
+  // Continuous 3-tier spectral dispersion: low (0.0, 3-tap) <-> medium (0.5, 5-tap) <-> high (1.0, 7-tap)
+  if (uQuality <= 0.51) {
+    vec3 e5 = vec3(0.0);
+    vec3 m0 = pick(mix(redAt, blueAt, 0.00), lod, clarity); e5 += m0 * m0 * vec3(0.45, 0.00, 0.00);
+    vec3 m1 = pick(mix(redAt, blueAt, 0.25), lod, clarity); e5 += m1 * m1 * vec3(0.45, 0.25, 0.00);
+    vec3 m2 = pick(mix(redAt, blueAt, 0.50), lod, clarity); e5 += m2 * m2 * vec3(0.10, 0.50, 0.10);
+    vec3 m3 = pick(mix(redAt, blueAt, 0.75), lod, clarity); e5 += m3 * m3 * vec3(0.00, 0.25, 0.45);
+    vec3 m4 = pick(mix(redAt, blueAt, 1.00), lod, clarity); e5 += m4 * m4 * vec3(0.00, 0.00, 0.45);
+    vec3 mid5 = sqrt(max(e5, vec3(0.0)));
+    if (uQuality >= 0.49) return mid5;
+    vec3 fast3 = vec3(m0.r, m2.g, m4.b);
+    return mix(fast3, mid5, clamp(uQuality * 2.0, 0.0, 1.0));
+  }
   vec3 energy = vec3(0.0);
   vec3 c0 = pick(mix(redAt, blueAt, 0.000), lod, clarity); energy += c0 * c0 * vec3(0.36, 0.00, 0.00);
   vec3 c1 = pick(mix(redAt, blueAt, 0.167), lod, clarity); energy += c1 * c1 * vec3(0.34, 0.08, 0.00);
@@ -156,7 +170,18 @@ vec3 spectralSample(vec2 redAt, vec2 blueAt, float squeeze, float clarity) {
   vec3 c4 = pick(mix(redAt, blueAt, 0.667), lod, clarity); energy += c4 * c4 * vec3(0.00, 0.24, 0.22);
   vec3 c5 = pick(mix(redAt, blueAt, 0.833), lod, clarity); energy += c5 * c5 * vec3(0.00, 0.08, 0.34);
   vec3 c6 = pick(mix(redAt, blueAt, 1.000), lod, clarity); energy += c6 * c6 * vec3(0.00, 0.00, 0.36);
-  return sqrt(max(energy, vec3(0.0)));
+  vec3 full7 = sqrt(max(energy, vec3(0.0)));
+  if (uQuality >= 0.99) return full7;
+  // Blend smoothly from 5-tap medium (0.5) to 7-tap high (1.0) without extra texture fetches
+  vec3 approx5 = sqrt(max(
+    c0 * c0 * vec3(0.45, 0.0, 0.0) +
+    c2 * c2 * vec3(0.45, 0.25, 0.0) +
+    c3 * c3 * vec3(0.10, 0.50, 0.10) +
+    c4 * c4 * vec3(0.0, 0.25, 0.45) +
+    c6 * c6 * vec3(0.0, 0.0, 0.45),
+    vec3(0.0)
+  ));
+  return mix(approx5, full7, clamp((uQuality - 0.5) * 2.0, 0.0, 1.0));
 }
 
 vec3 screenBlend(vec3 base, vec3 top) {
@@ -193,7 +218,7 @@ float iceRidge(vec2 p) {
       else if (d < d2) { d2 = d; }
     }
   }
-  return smoothstep(0.065, 0.008, d2 - d1);
+  return 1.0 - smoothstep(0.008, 0.065, d2 - d1);
 }
 
 // Tiny suspended air bubbles trapped in transparent ice
@@ -204,7 +229,7 @@ float iceBubbles(vec2 p, float density) {
   float show = step(1.0 - density, fract(rnd.x * 17.3 + rnd.y * 31.7));
   float rad = mix(0.05, 0.16, fract(rnd.x * 53.1));
   float d = length(f - (0.2 + rnd * 0.6));
-  return show * smoothstep(rad, rad * 0.2, d);
+  return show * (1.0 - smoothstep(rad * 0.2, rad, d));
 }
 
 void main() {
@@ -216,7 +241,7 @@ void main() {
 
   // Fast early-out for all padding pixels strictly outside the glass outline (skips normals, refraction, 7-tap dispersion, reflections)
   if (d > 0.75 && uDiagnostic == 0) {
-    float edgeFade = smoothstep(uPad, uPad * 0.25, d);
+    float edgeFade = 1.0 - smoothstep(uPad * 0.25, uPad, d);
     float shadowAlpha = uShadow > 0.0
       ? (exp(-d / max(4.0 * uDpr, 1.0)) * 0.45 + exp(-d / max(14.0 * uDpr, 1.0)) * 0.35) * uShadow * edgeFade
       : 0.0;
@@ -235,10 +260,6 @@ void main() {
 
   float texels = max(uUvPerPx.x * uTexSize.x, uUvPerPx.y * uTexSize.y);
   float haloLod = log2(max(28.0 * uDpr * texels, 1.0));
-  vec3 halo = textureLod(uBackdrop, toUv(px), haloLod).rgb;
-
-  float spill = exp(-max(d, 0.0) / (uPad * 0.3)) * uBloom * 0.4 * uLight * edgeLight;
-  vec3 spillColor = mix(halo, vec3(1.0), 0.6);
 
   float band = min(mix(max(uDepth * uDpr, 1.0), uPeak, uSplay * uSplay), uPeak);
   float s = 1.0 - clamp(f.y / band, 0.0, 1.0);
@@ -254,9 +275,11 @@ void main() {
   float touch = exp(-dot(fromTouch, fromTouch) / (reach * reach)) * uTouch.z;
 
   bool hasClickEffect = uEffect.z > 0.001 && uEffect.w > 0.001 && uEffectParams.x > 0.5;
+  bool envNearEdge = uEnvLight > 0.001 && f.y < 42.0 * uDpr;
 
-  // Fast path for flat interior pixels (f.y >= band): n = (0,0,1), skips 4x field() finite differences, 7-tap dispersion, Fresnel & reflections
-  if (s <= 0.0001 && uFlow <= 0.0 && uRipple.w <= 0.001 && uEnvLight <= 0.001 && !hasClickEffect && uDiagnostic == 0) {
+  // Fast path for flat interior pixels well inside the bevel & shoulder zone (handles constant-normal F0 Fresnel analytically!)
+  bool flatDispersionTiny = uDispersion <= 0.001 || dot(radialMag, radialMag) * uDispersion * uDispersion * 0.04 < 0.04;
+  if (s <= 0.0001 && f.y >= 18.0 * uDpr && uFlow <= 0.0 && uRipple.w <= 0.001 && !envNearEdge && !hasClickEffect && uQualityPulse <= 0.001 && flatDispersionTiny && uDiagnostic == 0) {
     vec2 shift = radialMag - fromTouch * touch * 0.12;
     vec2 at = px + shift;
     // Never call dFdx/dFdy inside non-uniform control flow (causes 2x2 quad-boundary seams!)
@@ -276,16 +299,23 @@ void main() {
     float aimed = 1.0 - uLightDiffusion * 0.6;
     col = screenBlend(col, uLight * uLightColor * ((lit * 0.06 + dot(centered, uLightDir) * 0.008) * aimed + uLightDiffusion * 0.03));
 
-    float shoulderShade = smoothstep(18.0 * uDpr, 0.0, f.y) * 0.019 * uLight * uLensing;
-    col *= 1.0 - shoulderShade;
-    float topSheen = smoothstep(0.25, -0.95, centered.y) * 0.04 * uLight * uLensing;
-    vec3 lightVector = normalize(vec3(uLightDir, 1.0));
-    vec3 halfVector = normalize(lightVector + vec3(0.0, 0.0, 1.0));
-    float highlight = pow(max(halfVector.z, 0.0), mix(48.0, 12.0, uLightSoftness));
+    float topSheen = (1.0 - smoothstep(-0.95, 0.25, centered.y)) * 0.04 * uLight * uLensing;
+    float highlight = pow(0.92387953, mix(48.0, 12.0, uLightSoftness));
     col = screenBlend(col, uLightColor * (topSheen + edgeLight * uGlint * uLight * highlight * 0.72 * (1.0 - uLightDiffusion * 0.5)));
+
+    // Analytical normal-incidence dielectric Fresnel (n = (0,0,1)) so default/preset reflection still hits the fast path seamlessly
+    float envStrength = max(uReflection, 0.18 * uLight * uLensing);
+    if (envStrength > 0.0 && uIor > 1.00001) {
+      float f0Root = (uIor - 1.0) / (uIor + 1.0);
+      float f0 = f0Root * f0Root;
+      vec3 around = textureLod(uBackdrop, toUv(px), haloLod * uFrost * 0.65).rgb;
+      vec3 mirrored = clamp(around * mix(vec3(1.0), uLightColor, 0.45) * (0.85 + uLight * 0.2), 0.0, 1.0);
+      col = mix(col, mirrored, clamp(envStrength * f0, 0.0, 0.85));
+    }
 
     float glowLift = clamp(touch * 0.65 + shapeMat.a * 0.35, 0.0, 1.2);
     if (glowLift > 0.001) {
+      vec3 halo = textureLod(uBackdrop, toUv(px), haloLod).rgb;
       vec3 lifted = pow(max(col, vec3(0.002)), vec3(1.0 / (1.0 + glowLift * 0.85)));
       col = mix(col, lifted, 0.82) + glowLift * 0.07 * mix(halo, uLightColor, 0.65);
     }
@@ -293,21 +323,30 @@ void main() {
     return;
   }
 
-  float height = sqrt(max(1.0 - s * s, 0.0));
-  float e = uDpr;
-  vec2 slope = vec2(field(px - vec2(e, 0.0)).y - field(px + vec2(e, 0.0)).y, field(px - vec2(0.0, e)).y - field(px + vec2(0.0, e)).y);
-  vec2 gradient = slope / (2.0 * e);
-  vec2 g = gradient / sqrt(dot(gradient, gradient) + 0.04);
-  float bevelHeight = min(uThickness * uDpr * 0.5, band) * mix(0.55, 1.0, uLensing);
-  vec3 n = normalize(vec3(gradient * s / sqrt(max(1.0 - s * s, 0.0025)) * bevelHeight / band, 1.0));
+  vec3 halo = textureLod(uBackdrop, toUv(px), haloLod).rgb;
+  float spill = exp(-max(d, 0.0) / (uPad * 0.3)) * uBloom * 0.4 * uLight * edgeLight;
+  vec3 spillColor = mix(halo, vec3(1.0), 0.6);
 
-  vec3 ray = refract(vec3(0.0, 0.0, -1.0), n, 1.0 / uIor);
+  float height = sqrt(max(1.0 - s * s, 0.0));
+  float bevelHeight = min(uThickness * uDpr * 0.5, band) * mix(0.55, 1.0, uLensing);
   float opticalPath = uThickness * uDpr - bevelHeight * (1.0 - height) * 0.25;
-  // Smooth, non-folding convex bezel curve + subtle optical lens magnification in the body
-  float bevelCurve = pow(s, 2.0);
-  vec2 bezelPull = -g * bevelCurve * band * 0.50 * iorScale * uRefraction * uLensing;
-  vec2 snellShift = ray.xy / max(-ray.z, 0.25) * opticalPath * uRefraction * uLensing;
-  vec2 refractionShift = snellShift + bezelPull + radialMag;
+  float bevelCurve = s * s;
+  vec2 g = vec2(0.0);
+  vec3 n = vec3(0.0, 0.0, 1.0);
+  vec2 refractionShift = radialMag;
+  if (s > 0.0001 || envNearEdge || uDiagnostic != 0) {
+    float e = uDpr;
+    vec2 slope = vec2(field(px - vec2(e, 0.0)).y - field(px + vec2(e, 0.0)).y, field(px - vec2(0.0, e)).y - field(px + vec2(0.0, e)).y);
+    vec2 gradient = slope / (2.0 * e);
+    g = gradient / sqrt(dot(gradient, gradient) + 0.04);
+    if (s > 0.0001) {
+      n = normalize(vec3(gradient * s / sqrt(max(1.0 - s * s, 0.0025)) * bevelHeight / band, 1.0));
+      vec3 ray = refract(vec3(0.0, 0.0, -1.0), n, 1.0 / uIor);
+      vec2 bezelPull = -g * bevelCurve * band * 0.50 * iorScale * uRefraction * uLensing;
+      vec2 snellShift = ray.xy / max(-ray.z, 0.25) * opticalPath * uRefraction * uLensing;
+      refractionShift = snellShift + bezelPull + radialMag;
+    }
+  }
   vec2 shift = refractionShift;
 
   if (uFlow > 0.0) {
@@ -365,36 +404,40 @@ void main() {
       float warp = eNoise(ip * 1.4) * 0.65 + eNoise(ip * 3.8) * 0.35;
       float frontR = eProg * eMaxR * 1.12 + (warp - 0.5) * 42.0 * uDpr * eProg;
       eFreezeMask = (1.0 - smoothstep(frontR - 12.0 * uDpr, frontR + 6.0 * uDpr, eDist)) * smoothstep(0.0, 0.05, eProg) * eStr;
-      eIceFront = smoothstep(14.0 * uDpr, 0.0, abs(eDist - frontR)) * smoothstep(0.0, 0.12, eProg) * (1.0 - smoothstep(0.86, 1.0, eProg)) * eStr;
+      eIceFront = (1.0 - smoothstep(0.0, 14.0 * uDpr, abs(eDist - frontR))) * smoothstep(0.0, 0.12, eProg) * (1.0 - smoothstep(0.86, 1.0, eProg)) * eStr;
 
-      // 3-layer parallax depth offset aligned with view/light angle
-      vec2 depthShift = (uLightDir * 0.6 + (px - uCanvas * 0.5) / max(eMaxR, 1.0) * 0.4) * 0.16;
-      float r0 = max(iceRidge(ip * 1.05), iceRidge(ip * 2.1 + vec2(4.3, 2.1)) * 0.72);
-      float r1 = max(iceRidge(ip * 1.05 + depthShift), iceRidge(ip * 2.1 + vec2(4.3, 2.1) + depthShift * 1.1) * 0.72);
-      float r2 = iceRidge(ip * 1.05 + depthShift * 2.2);
-      eIceCrackTop = r0 * eFreezeMask;
-      eIceCrackDeep = clamp(r1 * 0.75 + r2 * 0.45, 0.0, 1.0) * eFreezeMask;
+      if (eFreezeMask > 0.001) {
+        // 3-layer parallax depth offset aligned with view/light angle
+        vec2 depthShift = (uLightDir * 0.6 + (px - uCanvas * 0.5) / max(eMaxR, 1.0) * 0.4) * 0.16;
+        float r0Main = iceRidge(ip * 1.05);
+        float r0 = max(r0Main, iceRidge(ip * 2.1 + vec2(4.3, 2.1)) * 0.72);
+        float r1 = iceRidge(ip * 1.05 + depthShift);
+        float r2 = iceRidge(ip * 1.05 + depthShift * 2.2);
+        eIceCrackTop = r0 * eFreezeMask;
+        eIceCrackDeep = clamp(r1 * 0.8 + r2 * 0.5, 0.0, 1.0) * eFreezeMask;
 
-      // Internal optical refraction: uneven ice slab surface + strong bend across fracture veins
-      vec2 iceSurfGrad = vec2(
-        eNoise(ip * 1.6 + vec2(0.18, 0.0)) - eNoise(ip * 1.6 - vec2(0.18, 0.0)),
-        eNoise(ip * 1.6 + vec2(0.0, 0.18)) - eNoise(ip * 1.6 - vec2(0.0, 0.18))
-      );
-      vec2 veinGrad = vec2(
-        iceRidge(ip * 1.05 + vec2(0.06, 0.0)) - iceRidge(ip * 1.05 - vec2(0.06, 0.0)),
-        iceRidge(ip * 1.05 + vec2(0.0, 0.06)) - iceRidge(ip * 1.05 - vec2(0.0, 0.06))
-      );
-      shift += (iceSurfGrad * 26.0 + veinGrad * 34.0) * uDpr * eFreezeMask;
+        // Internal optical refraction: uneven ice slab surface + strong bend across fracture veins
+        float nCenter = eNoise(ip * 1.6);
+        vec2 iceSurfGrad = vec2(
+          eNoise(ip * 1.6 + vec2(0.18, 0.0)) - nCenter,
+          eNoise(ip * 1.6 + vec2(0.0, 0.18)) - nCenter
+        ) * 2.0;
+        vec2 veinGrad = vec2(
+          iceRidge(ip * 1.05 + vec2(0.06, 0.0)) - r0Main,
+          iceRidge(ip * 1.05 + vec2(0.0, 0.06)) - r0Main
+        ) * 2.0;
+        shift += (iceSurfGrad * 26.0 + veinGrad * 34.0) * uDpr * eFreezeMask;
 
-      // Clustered suspended air bubbles at 2 depth layers
-      float cluster = smoothstep(0.32, 0.78, eNoise(px / max(36.0 * uDpr, 1.0)));
-      float bDens = mix(0.18, 0.52, eGrain) * (0.35 + 0.65 * cluster);
-      float bNear = iceBubbles(px / max(7.5 * uDpr, 1.0), bDens);
-      float bMid = iceBubbles((px + depthShift * 40.0 * uDpr) / max(11.5 * uDpr, 1.0) + vec2(13.7, 5.2), bDens * 0.85);
-      eIceBubbles = clamp(bNear * 0.95 + bMid * 0.55, 0.0, 1.0) * eFreezeMask;
+        // Clustered suspended air bubbles at 2 depth layers
+        float cluster = smoothstep(0.32, 0.78, eNoise(px / max(36.0 * uDpr, 1.0)));
+        float bDens = mix(0.18, 0.52, eGrain) * (0.35 + 0.65 * cluster);
+        float bNear = iceBubbles(px / max(7.5 * uDpr, 1.0), bDens);
+        float bMid = iceBubbles((px + depthShift * 40.0 * uDpr) / max(11.5 * uDpr, 1.0) + vec2(13.7, 5.2), bDens * 0.85);
+        eIceBubbles = clamp(bNear * 0.95 + bMid * 0.55, 0.0, 1.0) * eFreezeMask;
+      }
     } else if (eKind == 2) {
       // Thermal thaw (melt): warm clear front diffuses outward from click with progressive de-fogging & glistening micro-droplets
-      float angM = atan(eVec.y, eVec.x);
+      float angM = eDist > 1e-4 ? atan(eVec.y, eVec.x) : 0.0;
       float organic = (eNoise(px / max(26.0 * uDpr, 1.0)) - 0.5) * 26.0
                     + sin(angM * 4.0 + eProg * 3.0) * 6.0
                     + (eNoise(px / max(10.0 * uDpr, 1.0)) - 0.5) * 10.0;
@@ -402,9 +445,10 @@ void main() {
       float edgeDelta = eDist - meltR;
       // Wide progressive thaw gradient: inner core is 100% crystal clear, transition band gradually de-fogs
       float thawBand = 46.0 * uDpr * eWaveWidth;
+      float progRamp = smoothstep(0.0, 0.08, eProg);
       eMeltMask = (1.0 - smoothstep(-thawBand, 14.0 * uDpr, edgeDelta)) * smoothstep(0.0, 0.05, eProg) * eStr;
       // Glistening condensation droplets right in the thawing transition zone
-      float dropZone = smoothstep(thawBand * 0.9, 0.0, abs(edgeDelta + thawBand * 0.22)) * smoothstep(0.0, 0.08, eProg) * (1.0 - smoothstep(0.92, 1.0, eProg)) * eStr;
+      float dropZone = (1.0 - smoothstep(0.0, thawBand * 0.9, abs(edgeDelta + thawBand * 0.22))) * progRamp * (1.0 - smoothstep(0.92, 1.0, eProg)) * eStr;
       float droplets = iceBubbles(px / max(9.5 * uDpr, 1.0) + vec2(0.0, -eProg * 1.2), 0.48) * dropZone;
       float rimW = 16.0 * uDpr * eWaveWidth;
       eMeniscus = (exp(-(edgeDelta * edgeDelta) / max(rimW * rimW * 0.4, 1.0)) * smoothstep(0.0, 0.1, eProg) * eStr) + droplets * 0.85;
@@ -413,14 +457,14 @@ void main() {
         eNoise(px / max(5.0 * uDpr, 1.0) + vec2(0.5, 0.0)) - eNoise(px / max(5.0 * uDpr, 1.0) - vec2(0.5, 0.0)),
         eNoise(px / max(5.0 * uDpr, 1.0) + vec2(0.0, 0.5)) - eNoise(px / max(5.0 * uDpr, 1.0) - vec2(0.0, 0.5))
       );
-      shift += (mDir * sin(clamp(edgeDelta / max(rimW, 1.0), -1.0, 1.0) * 3.14159) * 20.0 + dropGrad * droplets * 28.0) * uDpr * eStr;
+      shift += (mDir * sin(clamp(edgeDelta / max(rimW, 1.0), -1.0, 1.0) * 3.14159) * 20.0 * progRamp + dropGrad * droplets * 28.0) * uDpr * eStr;
       eMeniscusLight = max(dot(mDir, uLightDir), 0.0) * eMeniscus + droplets * 0.55;
     } else if (eKind == 3) {
       // Real glass fracture: impact-centered spiderweb shards with physical UV break & chromatic edge split
       float crackR = eProg * eMaxR * 1.05;
       float inCrack = (1.0 - smoothstep(crackR - 14.0 * uDpr, crackR + 4.0 * uDpr, eDist)) * smoothstep(0.0, 0.04, eProg) * eStr;
       if (inCrack > 0.001) {
-        float ang = atan(eVec.y, eVec.x);
+        float ang = eDist > 1e-4 ? atan(eVec.y, eVec.x) : 0.0;
         float spokes = 7.0 + floor(eGrain * 6.0);
         float spokeRaw = (ang + 3.14159265) / 6.2831853 * spokes;
         float spokeId = floor(spokeRaw);
@@ -438,7 +482,8 @@ void main() {
         float ringMask = smoothstep(ringScale * 0.45, ringScale * 0.9, eDist) * (1.0 - smoothstep(eMaxR * 0.65, eMaxR * 0.95, eDist));
 
         // Combine radial + concentric crack distance in pixels
-        float cDist = min(spokeDistPx, mix(999.0, ringDistPx, step(0.15, ringMask)));
+        float maskedRingDist = mix(999.0, ringDistPx, step(0.15, ringMask));
+        float cDist = min(spokeDistPx, maskedRingDist);
         // Razor-thin optical edge (1.8px) instead of thick painted lines
         float thinCrack = (1.0 - smoothstep(0.6 * uDpr, 2.2 * uDpr, cDist)) * inCrack;
 
@@ -450,7 +495,7 @@ void main() {
         shift += (shardTilt * 26.0 * uDpr + facetTwist) * inCrack * impactFalloff;
 
         // Directional light catch on one lip of the fracture, dark internal reflection on the opposite lip
-        vec2 crackDir = spokeDistPx < ringDistPx
+        vec2 crackDir = spokeDistPx < maskedRingDist
           ? vec2(-sin(ang), cos(ang)) * (spokeF < 0.5 ? 1.0 : -1.0)
           : (eVec / max(eDist, 1.0)) * (ringF < 0.5 ? 1.0 : -1.0);
         float lipDot = dot(crackDir, uLightDir);
@@ -482,7 +527,7 @@ void main() {
       float softness = 0.24 * eWaveWidth;
       eMeltMask = smoothstep(-softness, softness, clearVal) * smoothstep(0.0, 0.03, eProg) * eStr;
       // Soft wet condensation band right on the dissolving fog rims
-      float rimMask = smoothstep(softness, 0.0, abs(clearVal)) * smoothstep(0.0, 0.08, eProg) * (1.0 - smoothstep(0.88, 1.0, eProg)) * eStr;
+      float rimMask = (1.0 - smoothstep(0.0, softness, abs(clearVal))) * smoothstep(0.0, 0.08, eProg) * (1.0 - smoothstep(0.88, 1.0, eProg)) * eStr;
       float drops = iceBubbles(px / max(10.0 * uDpr, 1.0), 0.36) * rimMask;
       eMeniscus = rimMask * 0.35 + drops * 0.65;
       eMeniscusLight = drops * 0.5 + rimMask * 0.15;
@@ -502,10 +547,11 @@ void main() {
   }
 
   vec2 at = px + shift;
-  float squeeze = uFrost <= 0.0 ? 0.0 : max(log2(max(texels, 1.0)), 0.35 * bevelCurve);
+  float squeeze = (uFrost <= 0.0 ? 0.0 : max(log2(max(texels, 1.0)), 0.35 * bevelCurve)) + uQualityPulse * 0.55;
   float grazing = 1.0 - n.z;
-  // Gently preserve optical bend legibility on the curved bevel without a harsh sharp-to-blur seam
-  float clarity = smoothstep(0.25, 0.92, max(grazing, s)) * 0.32 * smoothstep(0.0, 2.0 * uDpr * uDpr, dot(refractionShift, refractionShift));
+  // Gently preserve optical bend legibility on clear bevels while attenuating on frosted glass to prevent double-ring edge artifacts
+  float frostClarityAtten = 1.0 - smoothstep(0.15, 0.72, uFrost) * 0.88;
+  float clarity = smoothstep(0.25, 0.92, max(grazing, s)) * 0.32 * frostClarityAtten * smoothstep(0.0, 2.0 * uDpr * uDpr, dot(refractionShift, refractionShift));
   vec3 col;
   if (ePrismRing > 0.002) {
     vec2 pSplit = ePrismDir * ePrismRing * (26.0 * eWaveSpread) * uDpr;
@@ -555,8 +601,8 @@ void main() {
   col = screenBlend(col, uLight * uLightColor * ((lit * 0.06 + dot(centered, uLightDir) * 0.008) * aimed + uLightDiffusion * 0.03));
 
   float toward = dot(g, uLightDir);
-  vec3 lightVector = normalize(vec3(uLightDir, 1.0));
-  vec3 halfVector = normalize(lightVector + vec3(0.0, 0.0, 1.0));
+  // uLightDir is unit 2D: normalize(normalize(vec3(uLightDir, 1)) + vec3(0,0,1)) = vec3(uLightDir * sin(pi/8), cos(pi/8))
+  vec3 halfVector = vec3(uLightDir * 0.38268343, 0.92387953);
   float highlight = pow(max(dot(n, halfVector), 0.0), mix(48.0, 12.0, uLightSoftness));
   float fresnelRim = pow(clamp(1.0 - n.z, 0.0, 1.0), 4.0);
   // Symmetric directional specular along light axis (|dot(g, uLightDir)|^3) for crisp studio rim
@@ -568,13 +614,13 @@ void main() {
   }
 
   // Whisper-soft 18px shoulder shade (1.9%) for subtle physical depth without muddy rings
-  float shoulderShade = smoothstep(18.0 * uDpr, 0.0, f.y) * 0.019 * (1.0 - axisSpec) * uLight * uLensing;
+  float shoulderShade = (1.0 - smoothstep(0.0, 18.0 * uDpr, f.y)) * 0.019 * (1.0 - axisSpec) * uLight * uLensing;
   col *= 1.0 - shoulderShade;
 
   // 6px screen-blended inner sheen + smooth anti-aliased 2.2px bevel specular
-  float sheenBand = smoothstep(6.0 * uDpr, 0.0, f.y);
-  float bevelBand = smoothstep(2.2 * uDpr, 0.25 * uDpr, f.y);
-  float topSheen = smoothstep(0.25, -0.95, centered.y) * 0.04 * uLight * uLensing;
+  float sheenBand = 1.0 - smoothstep(0.0, 6.0 * uDpr, f.y);
+  float bevelBand = 1.0 - smoothstep(0.25 * uDpr, 2.2 * uDpr, f.y);
+  float topSheen = (1.0 - smoothstep(-0.95, 0.25, centered.y)) * 0.04 * uLight * uLensing;
   vec3 specLight = uLightColor * (
     topSheen +
     sheenBand * (0.04 + 0.11 * dualRim) * uLight * edgeLight +
@@ -585,7 +631,7 @@ void main() {
 
   // Ambient rim color spill & environment-aware edge-catching light from nearby bright/colored surroundings
   vec3 envCatch = vec3(0.0);
-  if (uEnvLight > 0.001) {
+  if (envNearEdge) {
     vec3 nearOut = textureLod(uBackdrop, toUv(px + g * (12.0 * uDpr)), haloLod * 0.42).rgb;
     vec3 farOut = textureLod(uBackdrop, toUv(px + g * (30.0 * uDpr)), haloLod * 0.85).rgb;
     vec3 envRaw = max(nearOut, farOut * 0.92);
@@ -593,12 +639,12 @@ void main() {
     float envLuma = dot(envRaw, vec3(0.2126, 0.7152, 0.0722));
     envCatch = clamp(mix(vec3(envLuma), envRaw, 1.45), 0.0, 1.0);
     // Soft luminous color bleed inward from bright nearby elements (e.g. colored art/badges behind the edge)
-    float scatterBand = smoothstep(42.0 * uDpr, 0.0, f.y);
+    float scatterBand = 1.0 - smoothstep(0.0, 42.0 * uDpr, f.y);
     col = screenBlend(col, envCatch * scatterBand * 0.28 * uEnvLight * uLensing);
     // Vivid rim & bevel edge-catch tinted by the local environment color
     float rimCatch = (bevelBand * 0.52 + sheenBand * 0.30) * uEnvLight * edgeLight;
     col = screenBlend(col, envCatch * rimCatch);
-  } else if (uLight > 0.0 && s > 0.15) {
+  } else if (uEnvLight <= 0.001 && uLight > 0.0 && s > 0.15) {
     vec3 outside = textureLod(uBackdrop, toUv(px + g * (10.0 * uDpr)), haloLod * 0.5).rgb;
     float spillWeight = smoothstep(0.2, 0.95, s) * 0.12 * uLight * uLensing;
     col = screenBlend(col, outside * spillWeight);
@@ -668,9 +714,13 @@ void main() {
     col = screenBlend(col, mix(uLightColor, waveCol, 0.88) * ePrismRing * (0.48 + 0.25 * eWaveSpread));
   }
 
+  if (uQualityPulse > 0.001) {
+    float focusSweep = uQualityPulse * (0.045 + 0.075 * bevelBand);
+    col = screenBlend(col, uLightColor * focusSweep * (0.5 + 0.5 * uLight));
+  }
   vec3 inside = clamp(col, 0.0, 1.0) * mask;
   float rest = (1.0 - mask) * spill;
-  float edgeFade = smoothstep(uPad, uPad * 0.25, d);
+  float edgeFade = 1.0 - smoothstep(uPad * 0.25, uPad, d);
   float shadowAlpha = (exp(-max(d, 0.0) / max(4.0 * uDpr, 1.0)) * 0.45 + exp(-max(d, 0.0) / max(14.0 * uDpr, 1.0)) * 0.35) * uShadow * edgeFade * (1.0 - mask);
   outColor = vec4(inside + spillColor * rest, clamp(mask + rest + shadowAlpha, 0.0, 1.0)) * uVisibility;
 }`;

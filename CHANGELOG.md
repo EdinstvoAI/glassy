@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.5
+
+- Add **Custom Glass Themes** (`registerGlassTheme`, `saveGlassTheme`, `deleteGlassTheme`, `getGlassTheme`, `listGlassThemes`, `setGlassTheme`, `getGlobalGlassTheme`, `exportGlassThemes`, `importGlassThemes`, `loadSavedGlassThemes`), `<edinstvo-glass theme="...">` / `--glass-theme`, and branded custom tags via `defineGlass(tag, { theme, variant, material })`.
+- Add **Role Variants** (`variant="button | card | dock | pill | sheet"`, `--glass-variant`, `variantPresets`) pairing balanced optics with tailored spring motion presets.
+- Add **Medium WebGL2 Quality Tier** (`quality="auto | low | medium | high"`): `medium` runs full WebGL2 at `1.5×` DPR, 5-tap linear-energy dispersion, and `768px` blur (~35–45% lighter on Retina/HiDPI while visually matching `high`).
+- Add **Per-Element Engine Selection** (`engine="auto | webgl | css"`, `--glass-engine`) and **Material-Synced CSS Fallback** (`computeCssFallbackVars`): CSS fallback automatically mirrors the element's `frost`, `tint`, `transparency`, `refraction`, `light`, `lightAngle`, `lightColor`, `rim`, `glint`, `strokeThickness`, `shadow`, `bloom`, and `lift` into `--_glass-fb-*` variables.
+- Add **Seamless Optical Quality Transitions** (360ms crossfade across `high ↔ medium ↔ low` with `data-glass-quality-transition`), higher steady-state threshold (`> 28ms` × 45 frames), and 1.5s idle auto-recovery back to `high`.
+- Add **Automatic WebGL Fallback Recovery** with exponential backoff, tab-visibility / viewport / scroll / `webglcontextrestored` recovery, and preserved click-effect / reactive-optics bindings across fallback transitions.
+- Add **Element Ergonomics**: reactive `MutationObserver` on `class` / `style` / `aria-*` / `disabled`, `disabled` / `aria-disabled="true"` support (`data-glass-disabled`), `await el.whenReady()`, `el.refresh()`, `el.snapTo(target)` & `group.moveIndicator(target)` for sliding indicators, and `glass-ready` / `glass-fallback` / `glass-quality` CustomEvents.
+- Upgrade `css/glass.css` with lighter blur radii, `contain: layout style`, realistic flat sheen/rim/shadow, role variant classes (`.glass-button`, `.glass-card`, `.glass-dock`, `.glass-pill`, `.glass-sheet`), `:focus-visible`, and `prefers-reduced-transparency` / `forced-colors` support.
+- Deep 2D/WebGL performance & security hardening: 2-phase `tick()` (`measure()` → `update()`), cached `resolveBackdrop()`, shared `adoptedStyleSheets`, analytical `F0` Fresnel in shader flat-interior fast path, `globalCompositeOperation = "copy"` blit, rAF-coalesced reactive optics, fixed `probeCanvas` & `canvasPool` taint isolation, 14 GLSL ES 3.00 `smoothstep` UB fixes, frosted bevel double-ring fix, debugger XSS escaping, theme prototype-pollution & DoS limits, and React `<Glass>` prop-clearing fixes.
+
 ## 1.2.4
 
 - Add optical magnification lens (`magnify` `0.5–3`, default `1`, `--glass-magnify`, supported in `transitionTo()` and `@edinstvo/glass/react`): `> 1` magnifies the backdrop like a real loupe with smooth bevel transition, `< 1` acts as a concave lens.

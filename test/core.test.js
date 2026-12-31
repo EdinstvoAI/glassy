@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cornerRadius, fitBox, lightVector, softPeak, uvTransform } from "../dist/geometry.js";
 import { Spring, getMotionTempo, motionDefaults, resolveMotion, setMotionTempo } from "../dist/interaction.js";
-import { defaults, numericKeys, ranges, readValue, resolveMaterial, sceneLayer, stackLayers } from "../dist/material.js";
+import { computeCssFallbackVars, defaults, numericKeys, parseVariant, ranges, readValue, resolveMaterial, sceneLayer, stackLayers, variantPresets } from "../dist/material.js";
 import { adaptiveMaterial, contrast, luminance } from "../dist/adaptation.js";
 import { resolveGeometry } from "../dist/geometry.js";
 import { distanceTransform } from "../dist/distance-field.js";
@@ -249,25 +249,67 @@ test("frost=0 stays sharp in full adaptation, smooth adaptation avoids abrupt ju
 test("QualityMonitor adapts down on sustained slow frames and recovers on fast frames", () => {
   const monitor = new QualityMonitor();
   assert.equal(monitor.tier, "high");
-  // Ignores outlier spikes (> 250ms)
+  // Ignores outlier spikes (> 250ms) and brief spikes interspersed with normal frames
   assert.equal(monitor.sample(500), false);
   assert.equal(monitor.tier, "high");
-  // 19 slow work frames (> 12ms) stay high, 20th steps down to low
-  for (let i = 0; i < 19; i++) assert.equal(monitor.sample(16), false);
-  assert.equal(monitor.sample(16), true);
+  for (let i = 0; i < 40; i++) {
+    assert.equal(monitor.sample(i % 2 === 0 ? 32 : 10), false);
+  }
+  assert.equal(monitor.tier, "high");
+  // 45 slow work frames (> 28ms) step high -> medium, another 45 step medium -> low
+  for (let i = 0; i < 44; i++) assert.equal(monitor.sample(32), false);
+  assert.equal(monitor.sample(32), true);
+  assert.equal(monitor.tier, "medium");
+  for (let i = 0; i < 44; i++) assert.equal(monitor.sample(32), false);
+  assert.equal(monitor.sample(32), true);
   assert.equal(monitor.tier, "low");
-  // 60 fast work frames (< 5ms) recover back to high
-  for (let i = 0; i < 59; i++) assert.equal(monitor.sample(3), false);
-  assert.equal(monitor.sample(3), true);
+  // 25 fast work frames (< 10ms) recover low -> medium -> high
+  for (let i = 0; i < 24; i++) assert.equal(monitor.sample(6), false);
+  assert.equal(monitor.sample(6), true);
+  assert.equal(monitor.tier, "medium");
+  for (let i = 0; i < 24; i++) assert.equal(monitor.sample(6), false);
+  assert.equal(monitor.sample(6), true);
   assert.equal(monitor.tier, "high");
   assert.equal(resolveQuality("low", "high"), "low");
+  assert.equal(resolveQuality("medium", "high"), "medium");
   assert.equal(resolveQuality("high", "low"), "high");
-  assert.equal(resolveQuality("auto", "low"), "low");
+  assert.equal(resolveQuality("auto", "medium"), "medium");
   setGlassQuality("low");
   assert.equal(getGlassQuality(), "low");
   assert.equal(resolveQuality(undefined, "high"), "low");
   setGlassQuality("auto");
   assert.equal(getGlassQuality(), "auto");
+});
+
+test("variantPresets resolve within valid ranges and parseVariant validates names", () => {
+  for (const name of ["button", "card", "dock", "pill", "sheet"]) {
+    assert.equal(parseVariant(name), name);
+    const preset = variantPresets[name];
+    assert.ok(preset && preset.material && preset.motion);
+    const resolved = resolveMaterial(preset.material);
+    for (const key of numericKeys) {
+      assert.ok(resolved[key] >= ranges[key][0] && resolved[key] <= ranges[key][1], `${name}.${key}`);
+    }
+  }
+  assert.equal(parseVariant("invalid"), undefined);
+  assert.equal(parseVariant(null), undefined);
+});
+
+test("computeCssFallbackVars mirrors WebGL material properties into CSS fallback tokens", () => {
+  const clear = computeCssFallbackVars(resolveMaterial({ frost: 0, transparency: 1, shadow: 0, bloom: 0, strokeThickness: 0 }), [1, 1, 1], [1, 1, 1]);
+  assert.equal(clear["--_glass-fb-blur"], "0.0px");
+  assert.equal(clear["--_glass-fb-shadow"], "none");
+  assert.equal(clear["--_glass-fb-edge-w"], "0.00px");
+
+  const obsidian = computeCssFallbackVars(
+    resolveMaterial({ frost: 0.6, transparency: 0.78, lightAngle: 45, shadow: 0.5, strokeThickness: 1.5 }),
+    [0.06, 0.09, 0.16],
+    [0.8, 0.9, 1],
+  );
+  assert.ok(parseFloat(obsidian["--_glass-fb-blur"]) > 10);
+  assert.ok(obsidian["--_glass-fb-bg"].startsWith("rgb(15 23 41 / "));
+  assert.ok(obsidian["--_glass-fb-sheen"].includes("225deg"));
+  assert.notEqual(obsidian["--_glass-fb-shadow"], "none");
 });
 
 test("MaterialTransition interpolates smoothly, clamps spring overshoot, and supports mid-flight retargeting", async () => {

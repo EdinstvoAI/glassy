@@ -56,17 +56,21 @@ export class MaterialTransition {
 
   start(from: MaterialSnapshot, to: MaterialSnapshot, options: MaterialTransitionOptions = {}): Promise<void> {
     const wasMoving = this.moving;
-    const prevVelocity = this.spring.velocity;
-    const prevFrostDelta = this.to.material.frost - this.from.material.frost;
+    const wasSpring = this.easing === "spring";
+    const prevVelocity = wasSpring ? this.spring.velocity : 0;
+    const prevFrom = this.from.material;
+    const prevTo = this.to.material;
     this.finishPending();
     this.from = { material: { ...from.material }, tint: [...from.tint] as Rgb, lightColor: [...from.lightColor] as Rgb };
     this.to = { material: { ...to.material }, tint: [...to.tint] as Rgb, lightColor: [...to.lightColor] as Rgb };
-    this.duration = Math.max(0, options.duration ?? 320);
+    const rawDuration = options.duration ?? 320;
+    this.duration = Number.isFinite(rawDuration) ? Math.max(0, rawDuration) : 0;
     this.easing = options.easing ?? "ease";
     this.elapsed = 0;
     if (this.duration <= 0) {
       this.value = this.to;
       this.moving = false;
+      this.spring.velocity = 0;
       return Promise.resolve();
     }
     this.moving = true;
@@ -75,11 +79,17 @@ export class MaterialTransition {
       const stiffness = Math.max(60, Math.min(600, (320 / this.duration) ** 2 * 200));
       this.spring = new Spring(0, stiffness, Math.sqrt(stiffness) * 1.45);
       if (wasMoving && Math.abs(prevVelocity) > 1e-4) {
-        const nextFrostDelta = this.to.material.frost - this.from.material.frost;
-        const sign = prevFrostDelta * nextFrostDelta < 0 ? -1 : 1;
+        let dot = 0;
+        for (const key of numericKeys) {
+          if (key === "lightAngle") continue;
+          dot += (prevTo[key] - prevFrom[key]) * (this.to.material[key] - this.from.material[key]);
+        }
+        const sign = dot < 0 ? -1 : 1;
         this.spring.velocity = Math.max(-6, Math.min(6, prevVelocity * 0.65 * sign));
       }
       this.spring.target = 1;
+    } else {
+      this.spring.velocity = 0;
     }
     return new Promise<void>((resolve) => {
       this.resolvePending = resolve;

@@ -11,7 +11,7 @@ description: Integrate and configure Glassy (@edinstvo/glass) WebGL2 liquid-glas
 - **Web Components:** `import "@edinstvo/glass/define";` registers `<edinstvo-glass>` and `<edinstvo-glass-group>`.
 - **React / Next.js:** `import { Glass, GlassGroup } from "@edinstvo/glass/react";` (SSR-safe, typed, optional `react >= 18` peer).
 - **Optical Debugger (dev-only HUD):** `import { enableGlassDebugger } from "@edinstvo/glass/debug";`
-- **Programmatic API:** `import { attachGlass, setSceneLight, setSceneMaterial, setMotionTempo, setGlassQuality } from "@edinstvo/glass";`
+- **Programmatic API:** `import { attachGlass, defineGlass, registerGlassTheme, saveGlassTheme, setGlassTheme, setSceneLight, setSceneMaterial, setMotionTempo, setGlassQuality } from "@edinstvo/glass";`
 - **No-JS / CSS fallback stylesheet:** `import "@edinstvo/glass/glass.css";`
 - **Plain HTML (no bundler):** `import "https://esm.sh/@edinstvo/glass/define";`
 
@@ -19,7 +19,11 @@ description: Integrate and configure Glassy (@edinstvo/glass) WebGL2 liquid-glas
 
 | Attribute / Prop | Range / Values | Default | Notes |
 | --- | --- | --- | --- |
-| `material` | `regular` \| `clear` | — | Built-in material preset (also via `--glass-material`) |
+| `material` | `regular` \| `clear` \| custom theme | — | Built-in or custom registered theme (also via `--glass-material`) |
+| `theme` | custom theme name | — | Applies a registered/saved theme (`--glass-theme`, `registerGlassTheme`) |
+| `variant` | `button` \| `card` \| `dock` \| `pill` \| `sheet` | — | Role preset combining balanced optics + spring motion (`--glass-variant`) |
+| `engine` | `auto` \| `webgl` \| `css` | `auto` | Per-element renderer override (`css` uses Material-Synced CSS Fallback; `--glass-engine`) |
+| `disabled` | boolean (`disabled` / `aria-disabled="true"`) | `false` | Disables springs, click effects, and reactive optics; sets `data-glass-disabled` |
 | `frost` | `0`–`1` | `0.18` | Frosted Gaussian blur strength (`0` = crystal sharp, no blur) |
 | `refraction` | `0`–`1` | `0.65` | Snell refraction bend strength |
 | `ior` | `1`–`2.4` | `1.5` | Refractive index (`1` = no bend) |
@@ -39,7 +43,7 @@ description: Integrate and configure Glassy (@edinstvo/glass) WebGL2 liquid-glas
 | `merge` | `0`–`64` | `0` | Smooth SDF union radius inside `<edinstvo-glass-group>` |
 | `pull` / `press` / `jelly` | `0`–`1` | `0.35` / `0.5` / `0.6` | Rubber-band drag pull, press swell, out-of-phase liquid wobble |
 | `ripple` | `0`–`1` (or boolean) | `0` | Optical click refraction wave (`<edinstvo-glass ripple>` or `--glass-ripple`) |
-| `quality` | `auto` \| `low` \| `high` | `auto` | Adaptive GPU scaling (`low` caps DPR to `1`, 3-tap dispersion, `512px` blur; also `--glass-quality` and `setGlassQuality`) |
+| `quality` | `auto` \| `low` \| `medium` \| `high` | `auto` | Adaptive GPU scaling (`medium` = 1.5× DPR + 5-tap + 768px blur; `low` = 1× DPR + 3-tap + 512px blur) with smooth 360ms transitions (`data-glass-quality-transition`) and idle auto-recovery to `high` |
 | `env-light` | `0`–`1` | `0` | Per-pixel environment-aware rim color catch & soft inward edge scatter |
 | `magnify` | `0.5`–`3` | `1` | Optical lens magnification (`> 1` loupe, `< 1` concave; also `--glass-magnify`) |
 | `click-effect` | `off` \| `freeze` \| `melt` \| `defrost` \| `crack` \| `prism` \| `ripple` | `off` | Shader click effect (`freeze` shorthand also supported; `--glass-click-effect`) |
@@ -52,17 +56,20 @@ description: Integrate and configure Glassy (@edinstvo/glass) WebGL2 liquid-glas
 
 ## Transitions, Effects, Reactive Optics & Inspection
 
-- `await el.transitionTo("clear" | "regular" | MaterialLayer, { duration?: number, easing?: "ease" | "linear" | "spring" })` smoothly morphs material optics on one element with mid-flight retargeting.
+- `await el.transitionTo("clear" | "regular" | customTheme | MaterialLayer, { duration?: number, easing?: "ease" | "linear" | "spring" })` smoothly morphs material optics on one element with mid-flight retargeting.
+- `await el.whenReady()` resolves to `"webgl" | "css"` after the first frame; lifecycle events `glass-ready`, `glass-fallback`, and `glass-quality` bubble from the host.
+- `el.snapTo(targetEl, { inset? })` / `group.moveIndicator(targetEl)` smoothly glide a liquid glass indicator pill over active tabs/buttons; `el.refresh()` manually re-reads CSS tokens.
+- `defineGlass("my-glass", { theme, variant, material })` registers a branded custom tag + `-group` with baked-in defaults.
 - `el.triggerEffect({ x?, y?, effect? })`, `el.clearEffect()`, `el.toggleEffect({ x?, y?, effect? })`, `el.freeze()`, `el.unfreeze()`, `el.toggleFreeze()` drive click effects programmatically; emits `glass-effect` event and sets `data-glass-effect-active` / `data-glass-frozen`.
 - `const unbind = el.bindOptics({ source: "pointer" | "proximity" | "scroll", radius?, map: { [NumericKey]: [min, max] } })` binds live pointer/proximity/scroll signals to any numeric material property.
 - `el.inspect()` returns engine status, quality tier, backdrop metadata, effective material, skipped effects, frame timing, and actionable diagnostics.
 
 ## Reactive CSS Custom Properties
 
-- All `--glass-*` tokens (`--glass-frost`, `--glass-tint`, `--glass-depth`, `--glass-material`, `--glass-ripple`, etc.) automatically re-evaluate on `:hover`, `:active`, `:focus-visible`, `@media (prefers-color-scheme: dark)`, and `class` / `data-theme` changes on `<html>` or `<body>`.
+- All `--glass-*` tokens (`--glass-frost`, `--glass-tint`, `--glass-depth`, `--glass-theme`, `--glass-variant`, `--glass-engine`, `--glass-ripple`, etc.) automatically re-evaluate on `:hover`, `:active`, `:focus-visible`, `@media (prefers-color-scheme: dark)`, and `class` / `style` / `aria-*` / `disabled` / `data-state` changes on the host or `<html>`/`<body>`.
 
-## Backdrop & Readiness
+## Backdrop, Fallback & Readiness
 
 - `source="auto"` (default) auto-detects `<img>`, `<canvas>`, `<video>`, CSS backgrounds, and composite HTML content behind the glass via the built-in Canvas2D DOM painter.
-- CSS fallback remains visible until `[data-glass-ready]` is set after the first successful WebGL2 paint (zero init flash).
-- Cross-origin `<img>` backdrops require `crossorigin="anonymous"` and valid CORS headers; otherwise Glassy falls back cleanly to CSS (`data-engine="css"`) and recovers automatically when `source` is updated to a valid target.
+- Material-Synced CSS fallback automatically mirrors `frost`, `tint`, `transparency`, `light`, `lightAngle`, `rim`, `strokeThickness`, `shadow`, `bloom`, and `lift` until `[data-glass-ready]` is set (or whenever `engine="css"` / fallback is active).
+- Cross-origin `<img>` backdrops require `crossorigin="anonymous"` and valid CORS headers; transient errors and `webglcontextlost` recover automatically back to WebGL without losing click-effect or reactive-optics bindings.

@@ -1,6 +1,6 @@
-export { EdinstvoGlass, EdinstvoGlassGroup, defineGlass } from "./element.js";
-export { GlassSurface, attachGlass, setSceneLight, setSceneMaterial, getSceneMaterial, type DebugMode, type GlassInspection, type GlassOptions } from "./surface.js";
-export { type Material, type MaterialLayer, type SceneLight, defaults, materialPresets, ranges, resolveMaterial } from "./material.js";
+export { EdinstvoGlass, EdinstvoGlassGroup, defineGlass, type DefineGlassOptions } from "./element.js";
+export { GlassSurface, attachGlass, setSceneLight, setSceneMaterial, getSceneMaterial, parseEngineMode, type DebugMode, type GlassEngineMode, type GlassInspection, type GlassOptions } from "./surface.js";
+export { type GlassVariant, type VariantPreset, type Material, type MaterialLayer, type NumericKey, type SceneLight, defaults, materialPresets, variantPresets, parseVariant, ranges, resolveMaterial } from "./material.js";
 export { MaterialTransition, type MaterialSnapshot, type MaterialTransitionOptions, type TransitionEasing } from "./material-transition.js";
 export { type Motion, type MotionTempo, motionDefaults, motionRanges, resolveMotion, setMotionTempo, getMotionTempo } from "./interaction.js";
 export type { GlassImage, GlassSource } from "./backdrop.js";
@@ -8,3 +8,4 @@ export { geometryDefaults, resolveGeometry, type Geometry, type GeometryLayer, t
 export { type GlassQuality, type ResolvedQuality, QualityMonitor, getGlassQuality, setGlassQuality, resolveQuality } from "./quality.js";
 export { type ClickEffectKind, type ClickEffectMode, type ClickEffectConfig, clickEffectDefaults, readClickEffect, parseClickEffect, parseClickMode } from "./effects.js";
 export { type ReactiveSource, type OpticsBinding, type ReactiveConfig, bindOptics, parseReactiveSource, readReactiveConfig } from "./reactive.js";
+export { registerGlassTheme, saveGlassTheme, deleteGlassTheme, getGlassTheme, listGlassThemes, setGlassTheme, getGlobalGlassTheme, exportGlassThemes, importGlassThemes, loadSavedGlassThemes } from "./themes.js";

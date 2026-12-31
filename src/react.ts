@@ -13,9 +13,10 @@ import type { ClickEffectKind, ClickEffectMode } from "./effects.js";
 import { defineGlass, type EdinstvoGlass, type EdinstvoGlassGroup } from "./element.js";
 import type { GeometryLayer, GlassShape } from "./geometry.js";
 import type { MotionTempo } from "./interaction.js";
-import { kebab, type MaterialLayer } from "./material.js";
+import { kebab, type GlassVariant, type MaterialLayer } from "./material.js";
 import type { GlassQuality } from "./quality.js";
 import type { ReactiveSource } from "./reactive.js";
+import type { DebugMode, GlassEngineMode } from "./surface.js";
 
 export type GlassPresetName = "regular" | "clear";
 
@@ -25,9 +26,14 @@ export interface GlassProps {
   style?: CSSProperties;
   id?: string;
   source?: GlassSource;
-  material?: GlassPresetName | MaterialLayer;
+  material?: string | MaterialLayer;
+  theme?: string;
+  variant?: GlassVariant;
+  engine?: GlassEngineMode;
+  disabled?: boolean;
   geometry?: GeometryLayer;
   quality?: GlassQuality;
+  debug?: DebugMode;
   tempo?: MotionTempo;
   live?: boolean;
   appear?: boolean;
@@ -67,6 +73,10 @@ export interface GlassProps {
   effectSpread?: number;
   effectTint?: string;
   freeze?: boolean | ClickEffectMode;
+  freezeFrost?: number;
+  freezeDuration?: number;
+  freezeGrain?: number;
+  freezeTint?: string;
   reactive?: ReactiveSource;
   reactiveStrength?: number;
   adaptation?: "off" | "tint" | "contrast" | "full";
@@ -107,6 +117,10 @@ const camelAttrKeys = new Set([
   "effectWidth",
   "effectSpread",
   "effectTint",
+  "freezeFrost",
+  "freezeDuration",
+  "freezeGrain",
+  "freezeTint",
   "reactiveStrength",
   "adaptationStrength",
   "adaptationDuration",
@@ -123,6 +137,7 @@ function mapProps(props: GlassProps) {
     geometry,
     ripple,
     freeze,
+    disabled,
     appear,
     live,
     viewBox,
@@ -137,6 +152,7 @@ function mapProps(props: GlassProps) {
   else if (typeof ripple === "number") attrs.ripple = String(ripple);
   if (freeze === true) attrs.freeze = "";
   else if (typeof freeze === "string") attrs.freeze = freeze;
+  if (disabled) attrs.disabled = "";
   if (appear) attrs.appear = "";
   if (live !== undefined) attrs.live = String(live);
   if (viewBox !== undefined) attrs["view-box"] = Array.isArray(viewBox) ? viewBox.join(" ") : viewBox;
@@ -153,7 +169,7 @@ function mapProps(props: GlassProps) {
 function useGlassElement<T extends EdinstvoGlass>(
   ref: Ref<T> | undefined,
   source: GlassSource | undefined,
-  material: GlassPresetName | MaterialLayer | undefined,
+  material: string | MaterialLayer | undefined,
   geometry: GeometryLayer | undefined,
 ) {
   const innerRef = useRef<T | null>(null);
@@ -166,19 +182,19 @@ function useGlassElement<T extends EdinstvoGlass>(
   useEffect(() => {
     const el = innerRef.current;
     if (!el) return;
-    if (source !== undefined && typeof source !== "string") el.source = source;
+    el.source = source !== undefined && typeof source !== "string" ? source : undefined;
   }, [source]);
 
   useEffect(() => {
     const el = innerRef.current;
     if (!el) return;
-    if (material && typeof material === "object") el.material = material;
+    el.material = material && typeof material === "object" ? material : undefined;
   }, [material]);
 
   useEffect(() => {
     const el = innerRef.current;
     if (!el) return;
-    if (geometry) el.geometry = geometry;
+    el.geometry = geometry ?? undefined;
   }, [geometry]);
 
   return innerRef;

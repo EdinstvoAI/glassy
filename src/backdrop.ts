@@ -16,11 +16,16 @@ export interface Backdrop {
 }
 
 const viewport = (): Box => ({ x: 0, y: 0, w: innerWidth, h: innerHeight });
+const MAX_BACKDROP_CACHE = 64;
 const images = new Map<string, HTMLImageElement>();
 const solids = new Map<string, HTMLCanvasElement>();
 const imageVersions = new WeakMap<HTMLImageElement, number>();
 let nextImageVersion = 1;
 const mediaCleanups = new WeakMap<() => void, Map<EventTarget, () => void>>();
+let solidDisposer: ((canvas: HTMLCanvasElement) => void) | null = null;
+export function setBackdropCanvasDisposer(fn: ((canvas: HTMLCanvasElement) => void) | null) {
+  solidDisposer = fn;
+}
 
 function bumpImageVersion(image: HTMLImageElement) {
   const next = nextImageVersion++;
@@ -36,6 +41,13 @@ function watchMedia(image: GlassImage, onReady: () => void) {
     mediaCleanups.set(onReady, perTarget);
   }
   if (perTarget.has(image)) return;
+  // Detach stale listeners from previously discovered media elements to prevent listener accumulation
+  for (const [prev, cleanup] of perTarget) {
+    if (prev !== image) {
+      cleanup();
+      perTarget.delete(prev);
+    }
+  }
   if (image instanceof HTMLImageElement) {
     const onLoad = () => {
       bumpImageVersion(image);
@@ -73,13 +85,25 @@ function naturalSize(image: GlassImage): [number, number] {
 
 function solid(color: string): Backdrop {
   let canvas = solids.get(color);
-  if (!canvas) {
+  if (canvas) {
+    solids.delete(color);
+    solids.set(color, canvas);
+  } else {
     canvas = document.createElement("canvas");
     canvas.width = canvas.height = 1;
     const context = canvas.getContext("2d")!;
     context.fillStyle = color;
     context.fillRect(0, 0, 1, 1);
     solids.set(color, canvas);
+    if (solids.size > MAX_BACKDROP_CACHE) {
+      const oldestKey = solids.keys().next().value!;
+      const evicted = solids.get(oldestKey);
+      solids.delete(oldestKey);
+      if (evicted) {
+        solidDisposer?.(evicted);
+        evicted.width = evicted.height = 0;
+      }
+    }
   }
   return { kind: "solid", image: canvas, width: 1, height: 1, map: viewport(), live: false };
 }
@@ -105,11 +129,19 @@ function fromImage(image: GlassImage, onReady: () => void): Backdrop | null {
 
 function loadImage(url: string) {
   let image = images.get(url);
-  if (!image) {
+  if (image && image.complete && !image.naturalWidth) {
+    images.delete(url);
+    image = undefined;
+  }
+  if (image) {
+    images.delete(url);
+    images.set(url, image);
+  } else {
     image = new Image();
     image.crossOrigin = "anonymous";
     image.src = url;
     images.set(url, image);
+    if (images.size > MAX_BACKDROP_CACHE) images.delete(images.keys().next().value!);
   }
   return image;
 }
@@ -150,8 +182,20 @@ function fromRegion(host: HTMLElement, rect: DOMRect, onReady: () => void): Back
   };
 }
 
-function hasRichHtml(element: Element, host: HTMLElement, rect: DOMRect): boolean {
-  const style = getComputedStyle(element);
+export function isSafeBackdropUrl(url: string): boolean {
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (/^data:image\/(?:png|jpeg|jpg|webp|gif|avif|bmp|x-icon|svg\+xml)[;,]/i.test(trimmed)) return true;
+  if (/^blob:/i.test(trimmed)) return true;
+  try {
+    const parsed = new URL(trimmed, typeof location !== "undefined" ? location.href : "http://localhost/");
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function hasRichHtml(element: Element, host: HTMLElement, rect: DOMRect, style: CSSStyleDeclaration): boolean {
   if (
     parseFloat(style.borderTopWidth) > 0 ||
     parseFloat(style.borderRightWidth) > 0 ||
@@ -169,11 +213,11 @@ function hasRichHtml(element: Element, host: HTMLElement, rect: DOMRect): boolea
   return false;
 }
 
-function fromBackground(element: Element, onReady: () => void, retry: boolean): Backdrop | null | undefined {
-  const style = getComputedStyle(element);
+function fromBackground(element: Element, onReady: () => void, retry: boolean, computed?: CSSStyleDeclaration): Backdrop | null | undefined {
+  const style = computed ?? getComputedStyle(element);
   if (style.backgroundImage.includes("gradient(")) return fromCapture(element, false, onReady, retry);
   const url = /url\(["']?(.+?)["']?\)/.exec(style.backgroundImage)?.[1];
-  if (url) {
+  if (url && isSafeBackdropUrl(url)) {
     const image = loadImage(url);
     const ready = fromImage(image, onReady);
     if (!ready) return null;
@@ -201,11 +245,12 @@ function discover(host: HTMLElement, rect: DOMRect, onReady: () => void, retry: 
       if (found) return found;
       continue;
     }
-    if (hasRichHtml(element, host, rect)) {
+    const style = getComputedStyle(element);
+    if (hasRichHtml(element, host, rect, style)) {
       const found = fromRegion(host, rect, onReady);
       if (found) return found;
     }
-    const found = fromBackground(element, onReady, retry);
+    const found = fromBackground(element, onReady, retry, style);
     if (found !== undefined) return found;
   }
   return solid(prefersDark() ? "#000" : "#fff");
@@ -214,7 +259,12 @@ function discover(host: HTMLElement, rect: DOMRect, onReady: () => void, retry: 
 export function resolveBackdrop(host: HTMLElement, rect: DOMRect, source: GlassSource, onReady: () => void, retry = false): Backdrop | null {
   if (source === "auto") return discover(host, rect, onReady, retry);
   if (typeof source === "string") {
-    const element = document.querySelector(source);
+    let element: Element | null = null;
+    try {
+      element = document.querySelector(source);
+    } catch {
+      throw new Error("Invalid backdrop CSS selector.");
+    }
     if (element instanceof HTMLImageElement || element instanceof HTMLCanvasElement || element instanceof HTMLVideoElement) return fromImage(element, onReady);
     if (!element) throw new Error("Backdrop selector did not match an element.");
     return /url\(/.test(getComputedStyle(element).backgroundImage) && !element.childElementCount ? (fromBackground(element, onReady, retry) ?? null) : fromCapture(element, true, onReady, retry);

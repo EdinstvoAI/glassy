@@ -34,6 +34,9 @@ export interface DrawJob {
   paths?: PathField;
   diagnostic?: 0 | 1 | 2 | 3 | 4;
   lowQuality?: boolean;
+  blurLimit?: number;
+  qualityMix?: number;
+  qualityPulse?: number;
 }
 
 const uniformNames = ["uBoxes", "uForms", "uRadii", "uTints", "uCount", "uCanvas", "uUvOrigin", "uUvPerPx", "uTexSize", "uLightDir", "uLightColor", "uLightSoftness", "uLightDiffusion", "uReflection", "uFlow", "uEnvLight", "uMagnify", "uTint", "uTouch", "uRipple", "uEffect", "uEffectParams", "uEffectTint", "uViewY", "uPad", "uDpr", "uPeak", "uLensing", "uVisibility", "uLight", "uTransparency", "uThickness", "uRefraction", "uDepth", "uDispersion", "uFrost", "uSplay", "uBloom", "uGlint", "uRim", "uLift", "uShadow"] as const;
@@ -47,19 +50,30 @@ interface Texture { texture: WebGLTexture; width: number; height: number; frame:
 
 export class Renderer {
   private static instance: Renderer | null | undefined;
+  private static lastFailedAt = 0;
+  private static readonly retryCooldownMs = 2000;
+  static onContextChange: (() => void) | null = null;
   static get shared() {
-    if (Renderer.instance === undefined) {
-      const renderer = new Renderer();
-      Renderer.instance = renderer.setup() ? renderer : null;
+    if (Renderer.instance) return Renderer.instance;
+    if (Renderer.instance === null && performance.now() - Renderer.lastFailedAt < Renderer.retryCooldownMs) return null;
+    const renderer = new Renderer();
+    if (renderer.setup()) {
+      Renderer.instance = renderer;
+      return renderer;
     }
-    return Renderer.instance;
+    Renderer.instance = null;
+    Renderer.lastFailedAt = performance.now();
+    return null;
   }
 
-  onContextChange: (() => void) | null = null;
+  get isLost() {
+    return this.lost;
+  }
+
   private canvas = document.createElement("canvas");
   private gl!: WebGL2RenderingContext;
   private uniforms = {} as Record<(typeof uniformNames)[number], WebGLUniformLocation | null>;
-  private uniformCache = new Map<WebGLUniformLocation, string>();
+  private uniformCache = new Map<WebGLUniformLocation, Float64Array>();
   private strokeUniform: WebGLUniformLocation | null = null;
   private blurUniforms = {} as Record<"uStep" | "uInvSize" | "uLod", WebGLUniformLocation | null>;
   private downsample = document.createElement("canvas");
@@ -67,7 +81,8 @@ export class Renderer {
   private pathUniform: WebGLUniformLocation | null = null;
   private iorUniform: WebGLUniformLocation | null = null;
   private dispersionModeUniform: WebGLUniformLocation | null = null;
-  private lowQualityUniform: WebGLUniformLocation | null = null;
+  private qualityUniform: WebGLUniformLocation | null = null;
+  private qualityPulseUniform: WebGLUniformLocation | null = null;
   private diagnosticUniform: WebGLUniformLocation | null = null;
   private pathTextures = new Map<PathField, { texture: WebGLTexture; version: number }>();
   private emptyPath!: WebGLTexture;
@@ -87,7 +102,7 @@ export class Renderer {
       event.preventDefault();
       this.lost = true;
       this.uniformCache.clear();
-      this.onContextChange?.();
+      Renderer.onContextChange?.();
     });
     this.canvas.addEventListener("webglcontextrestored", () => {
       this.lost = false;
@@ -95,7 +110,7 @@ export class Renderer {
       this.pathTextures.clear();
       this.uniformCache.clear();
       this.lost = !this.compile();
-      this.onContextChange?.();
+      Renderer.onContextChange?.();
     });
     return this.compile();
   }
@@ -127,6 +142,7 @@ export class Renderer {
     this.frameBuffer = gl.createFramebuffer();
     gl.bindVertexArray(gl.createVertexArray());
     gl.enable(gl.SCISSOR_TEST);
+    gl.clearColor(0, 0, 0, 0);
     gl.useProgram(blur);
     gl.uniform1i(gl.getUniformLocation(blur, "uSource"), 0);
     gl.useProgram(lens);
@@ -136,7 +152,8 @@ export class Renderer {
     this.pathUniform = gl.getUniformLocation(lens, "uPathGrid");
     this.iorUniform = gl.getUniformLocation(lens, "uIor");
     this.dispersionModeUniform = gl.getUniformLocation(lens, "uPhysicalDispersion");
-    this.lowQualityUniform = gl.getUniformLocation(lens, "uLowQuality");
+    this.qualityUniform = gl.getUniformLocation(lens, "uQuality");
+    this.qualityPulseUniform = gl.getUniformLocation(lens, "uQualityPulse");
     this.diagnosticUniform = gl.getUniformLocation(lens, "uDiagnostic");
     gl.activeTexture(gl.TEXTURE2);
     this.emptyPath = this.target(1, 1);
@@ -175,10 +192,11 @@ export class Renderer {
   }
 
   /** Gaussian at a size where sigma is 3 texels, so any strength costs the same 17 taps per axis. */
-  private blurred(entry: Texture, sigma: number, lowQuality = false) {
+  private blurred(entry: Texture, sigma: number, blurLimit = maxBlurSide) {
     const { gl } = this;
-    const blurLimit = lowQuality ? 512 : maxBlurSide;
-    const key = Math.round(sigma * 4) / 4 + (lowQuality ? 0.01 : 0);
+    const safeSigma = Math.max(sigma, 0.25);
+    const quantSigma = Math.pow(2, Math.round(Math.log2(safeSigma) * 8) / 8);
+    const key = quantSigma + blurLimit * 1e-6;
     const cached = entry.blurs.get(key);
     if (cached && cached.frame === entry.frame && cached.version === entry.version) return cached.texture;
     if (cached) { entry.blurs.delete(key); entry.blurs.set(key, cached); }
@@ -188,7 +206,7 @@ export class Renderer {
       gl.deleteTexture(stale.across);
       entry.blurs.delete(oldest);
     }
-    const scale = Math.min(1, 3 / Math.max(Math.round(sigma * 4) / 4, 0.25), blurLimit / Math.max(entry.width, entry.height, 1));
+    const scale = Math.min(1, 3 / quantSigma, blurLimit / Math.max(entry.width, entry.height, 1));
     const width = Math.max(4, Math.ceil(entry.width * scale));
     const height = Math.max(4, Math.ceil(entry.height * scale));
     const resized = !cached || cached.width !== width || cached.height !== height;
@@ -270,7 +288,8 @@ export class Renderer {
         entry.version = field.version;
       }
       gl.uniform2f(this.pathUniform, field.columns, field.rows);
-      let bytes = [...this.pathTextures.keys()].reduce((sum, path) => sum + path.width * path.height * 4, 0);
+      let bytes = 0;
+      for (const path of this.pathTextures.keys()) bytes += path.width * path.height * 4;
       for (const [path, old] of this.pathTextures) {
         if (this.pathTextures.size <= 4 && bytes <= 32 * 1024 * 1024) break;
         if (path === field) continue;
@@ -296,6 +315,7 @@ export class Renderer {
     const { gl } = this;
     let entry = this.textures.get(backdrop.image);
     const version = backdrop.version ?? -1;
+    let isNew = false;
     if (entry) {
       this.textures.delete(backdrop.image); this.textures.set(backdrop.image, entry);
       gl.bindTexture(gl.TEXTURE_2D, entry.texture);
@@ -309,63 +329,99 @@ export class Renderer {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);
       entry = { texture, width: 0, height: 0, frame: -1, version: -1, blurs: new Map() };
-      this.textures.set(backdrop.image, entry);
+      isNew = true;
     }
-    const pixels = this.shrink(backdrop);
-    const width = pixels === this.downsample ? this.downsample.width : backdrop.width;
-    const height = pixels === this.downsample ? this.downsample.height : backdrop.height;
-    const sizeChanged = entry.width !== width || entry.height !== height;
-    if (!sizeChanged && entry.width > 0 && entry.height > 0) {
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-    } else {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    try {
+      const pixels = this.shrink(backdrop);
+      const width = pixels === this.downsample ? this.downsample.width : backdrop.width;
+      const height = pixels === this.downsample ? this.downsample.height : backdrop.height;
+      const sizeChanged = entry.width !== width || entry.height !== height;
+      if (!sizeChanged && entry.width > 0 && entry.height > 0) {
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      } else {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      }
+      gl.generateMipmap(gl.TEXTURE_2D);
+      entry.width = width;
+      entry.height = height;
+      entry.frame = this.frame;
+      entry.version = version;
+      if (isNew) this.textures.set(backdrop.image, entry);
+      if (sizeChanged) this.trim(entry);
+      return entry;
+    } catch (error) {
+      if (isNew) gl.deleteTexture(entry.texture);
+      throw error;
     }
-    gl.generateMipmap(gl.TEXTURE_2D);
-    entry.width = width;
-    entry.height = height;
-    entry.frame = this.frame;
-    entry.version = version;
-    if (sizeChanged) this.trim(entry);
-    return entry;
   }
 
   private set1f(loc: WebGLUniformLocation | null, a: number) {
     if (!loc) return;
-    const key = `1f:${a}`;
-    if (this.uniformCache.get(loc) === key) return;
-    this.uniformCache.set(loc, key);
+    let slot = this.uniformCache.get(loc);
+    if (slot) {
+      if (slot[0] === a) return;
+      slot[0] = a;
+    } else {
+      slot = new Float64Array(1);
+      slot[0] = a;
+      this.uniformCache.set(loc, slot);
+    }
     this.gl.uniform1f(loc, a);
   }
 
   private set1i(loc: WebGLUniformLocation | null, a: number) {
     if (!loc) return;
-    const key = `1i:${a}`;
-    if (this.uniformCache.get(loc) === key) return;
-    this.uniformCache.set(loc, key);
+    let slot = this.uniformCache.get(loc);
+    if (slot) {
+      if (slot[0] === a) return;
+      slot[0] = a;
+    } else {
+      slot = new Float64Array(1);
+      slot[0] = a;
+      this.uniformCache.set(loc, slot);
+    }
     this.gl.uniform1i(loc, a);
   }
 
   private set2f(loc: WebGLUniformLocation | null, a: number, b: number) {
     if (!loc) return;
-    const key = `2f:${a},${b}`;
-    if (this.uniformCache.get(loc) === key) return;
-    this.uniformCache.set(loc, key);
+    let slot = this.uniformCache.get(loc);
+    if (slot) {
+      if (slot[0] === a && slot[1] === b) return;
+      slot[0] = a; slot[1] = b;
+    } else {
+      slot = new Float64Array(2);
+      slot[0] = a; slot[1] = b;
+      this.uniformCache.set(loc, slot);
+    }
     this.gl.uniform2f(loc, a, b);
   }
 
   private set3f(loc: WebGLUniformLocation | null, a: number, b: number, c: number) {
     if (!loc) return;
-    const key = `3f:${a},${b},${c}`;
-    if (this.uniformCache.get(loc) === key) return;
-    this.uniformCache.set(loc, key);
+    let slot = this.uniformCache.get(loc);
+    if (slot) {
+      if (slot[0] === a && slot[1] === b && slot[2] === c) return;
+      slot[0] = a; slot[1] = b; slot[2] = c;
+    } else {
+      slot = new Float64Array(3);
+      slot[0] = a; slot[1] = b; slot[2] = c;
+      this.uniformCache.set(loc, slot);
+    }
     this.gl.uniform3f(loc, a, b, c);
   }
 
   private set4f(loc: WebGLUniformLocation | null, a: number, b: number, c: number, d: number) {
     if (!loc) return;
-    const key = `4f:${a},${b},${c},${d}`;
-    if (this.uniformCache.get(loc) === key) return;
-    this.uniformCache.set(loc, key);
+    let slot = this.uniformCache.get(loc);
+    if (slot) {
+      if (slot[0] === a && slot[1] === b && slot[2] === c && slot[3] === d) return;
+      slot[0] = a; slot[1] = b; slot[2] = c; slot[3] = d;
+    } else {
+      slot = new Float64Array(4);
+      slot[0] = a; slot[1] = b; slot[2] = c; slot[3] = d;
+      this.uniformCache.set(loc, slot);
+    }
     this.gl.uniform4f(loc, a, b, c, d);
   }
 
@@ -384,7 +440,8 @@ export class Renderer {
     if (m.frost > 0) {
       const texels = Math.max(job.uvPerPixel[0] * texture.width, job.uvPerPixel[1] * texture.height);
       const sigma = (m.frost * m.frost * 18 + m.frost * 4) * job.dpr * texels;
-      const frosted = this.blurred(texture, sigma, job.lowQuality);
+      const blurLimit = job.blurLimit ?? (job.lowQuality ? 512 : maxBlurSide);
+      const frosted = this.blurred(texture, sigma, blurLimit);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, frosted);
       gl.activeTexture(gl.TEXTURE0);
@@ -393,13 +450,13 @@ export class Renderer {
     const viewY = canvas.height - height;
     gl.viewport(0, viewY, width, height);
     gl.scissor(0, viewY, width, height);
-    gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
+    const vecLen = job.count * 4;
     this.set2f(u.uCanvas, width, height);
-    gl.uniform4fv(u.uBoxes, job.boxes);
-    gl.uniform4fv(u.uForms, job.forms);
-    gl.uniform4fv(u.uRadii, job.radii);
-    gl.uniform4fv(u.uTints, job.tints);
+    gl.uniform4fv(u.uBoxes, job.boxes, 0, vecLen);
+    gl.uniform4fv(u.uForms, job.forms, 0, vecLen);
+    gl.uniform4fv(u.uRadii, job.radii, 0, vecLen);
+    gl.uniform4fv(u.uTints, job.tints, 0, vecLen);
     this.set1i(u.uCount, job.count);
     this.set1f(u.uPeak, job.peak);
     this.set1f(u.uLensing, job.lensing);
@@ -434,7 +491,8 @@ export class Renderer {
     this.set1f(this.strokeUniform, m.strokeThickness);
     this.set1f(this.iorUniform, m.ior);
     this.set1i(this.dispersionModeUniform, m.dispersionMode === "physical" ? 1 : 0);
-    this.set1i(this.lowQualityUniform, job.lowQuality ? 1 : 0);
+    this.set1f(this.qualityUniform, job.qualityMix ?? (job.lowQuality ? 0 : 1));
+    this.set1f(this.qualityPulseUniform, job.qualityPulse ?? 0);
     this.set1i(this.diagnosticUniform, job.diagnostic ?? 0);
     this.set1f(u.uRefraction, m.refraction);
     this.set1f(u.uDepth, m.depth);
@@ -447,8 +505,7 @@ export class Renderer {
     this.set1f(u.uLift, m.lift);
     this.set1f(u.uShadow, m.shadow);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    // ── the drawing buffer is only valid until this task ends, so copy out right here
-    job.target.clearRect(0, 0, width, height);
+    // ── the drawing buffer is only valid until this task ends, so copy out right here (globalCompositeOperation="copy" avoids clearRect + alpha-blend)
     job.target.drawImage(canvas, 0, 0, width, height, 0, 0, width, height);
   }
 }

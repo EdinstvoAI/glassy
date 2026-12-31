@@ -35,6 +35,9 @@ const tuneFields = [
   { key: "shadow", attr: "shadow", min: 0, max: 1, step: 0.02 },
 ] as const;
 
+export const escapeHtml = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
 const glassyLogoSvg = (size = 18) => `<svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" aria-hidden="true">
   <rect x="2" y="2" width="28" height="28" rx="9" fill="#ff6b4a"/>
   <circle cx="12" cy="17.5" r="2.2" fill="#fff"/>
@@ -225,7 +228,7 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
   let timer = 0;
 
   const getAll = () => {
-    const items = [...document.querySelectorAll("edinstvo-glass, edinstvo-glass-group")].filter(isInspectable);
+    const items = [...document.querySelectorAll("[data-engine], [data-glass-group]")].filter(isInspectable);
     items.sort((a, b) => {
       const la = a.inspect().layer;
       const lb = b.inspect().layer;
@@ -241,15 +244,16 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
     return live.length ? live : all;
   };
 
+  const prevEngineAttr = new WeakMap<EdinstvoGlass, string | null>();
   const applyFallbackPreview = (el: EdinstvoGlass, active: boolean) => {
-    const canvas = el.shadowRoot?.querySelector("canvas");
     if (active) {
-      el.dataset.engine = "css";
-      delete el.dataset.glassReady;
-      if (canvas) canvas.hidden = true;
-    } else {
-      if (canvas) canvas.hidden = false;
-      el.invalidate();
+      if (!prevEngineAttr.has(el)) prevEngineAttr.set(el, el.getAttribute("engine"));
+      el.setAttribute("engine", "css");
+    } else if (prevEngineAttr.has(el)) {
+      const prev = prevEngineAttr.get(el);
+      prevEngineAttr.delete(el);
+      if (prev === null || prev === undefined) el.removeAttribute("engine");
+      else el.setAttribute("engine", prev);
     }
   };
 
@@ -290,7 +294,7 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
         if (r.width <= 0 || r.height <= 0) return "";
         const idx = Math.max(0, all.indexOf(el));
         return `<div class="highlight${isHover ? " hover" : ""}" style="left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px">
-          <span class="highlight-tag">${describeElement(el, idx)} · ${Math.round(r.width)} × ${Math.round(r.height)}</span>
+          <span class="highlight-tag">${escapeHtml(describeElement(el, idx))} · ${Math.round(r.width)} × ${Math.round(r.height)}</span>
         </div>`;
       })
       .join("");
@@ -350,7 +354,7 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
         .join("");
       const firstQuality = (targets[0]?.getAttribute("quality") as GlassQuality | null) ?? "auto";
       const sameQuality = targets.every((el) => ((el.getAttribute("quality") as GlassQuality | null) ?? "auto") === firstQuality);
-      const qBtns = (["auto", "high", "low"] as const)
+      const qBtns = (["auto", "high", "medium", "low"] as const)
         .map((q) => `<button class="seg-btn${sameQuality && firstQuality === q ? " active" : ""}" data-quality="${q}">${q}</button>`)
         .join("");
 
@@ -362,11 +366,11 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
             : "none";
           const sourcesEntries = Object.entries(primaryInfo.materialSources);
           const sourcesHtml = sourcesEntries.length
-            ? sourcesEntries.map(([k, src]) => `<div class="list-line"><span class="muted">${k}</span><span>${src}</span></div>`).join("")
+            ? sourcesEntries.map(([k, src]) => `<div class="list-line"><span class="muted">${escapeHtml(k)}</span><span>${escapeHtml(String(src))}</span></div>`).join("")
             : `<div class="muted">All defaults</div>`;
-          const skippedHtml = primaryInfo.skippedEffects.length ? primaryInfo.skippedEffects.join(", ") : "None";
+          const skippedHtml = primaryInfo.skippedEffects.length ? escapeHtml(primaryInfo.skippedEffects.join(", ")) : "None";
           const issuesHtml = primaryInfo.issues.length
-            ? primaryInfo.issues.map((i) => `<div class="warn">${i}</div>`).join("")
+            ? primaryInfo.issues.map((i) => `<div class="warn">${escapeHtml(i)}</div>`).join("")
             : `<div class="ok">No conflicts detected</div>`;
 
           bodyHtml = `
@@ -415,7 +419,7 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
             info.issues.map((msg) => `${describeElement(targets[idx], all.indexOf(targets[idx]))}: ${msg}`),
           );
           const issuesHtml = allIssues.length
-            ? allIssues.map((i) => `<div class="warn">${i}</div>`).join("")
+            ? allIssues.map((i) => `<div class="warn">${escapeHtml(i)}</div>`).join("")
             : `<div class="ok">No conflicts across ${targets.length} surfaces</div>`;
 
           bodyHtml = `
@@ -466,14 +470,14 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
           .map((el, i) => {
             const st = el.inspect();
             const er = el.getBoundingClientRect();
-            const isGroup = el.tagName.toLowerCase().includes("group");
-            const isNested = Boolean(el.parentElement?.closest("edinstvo-glass-group"));
+            const isGroup = el.hasAttribute("data-glass-group") || el.tagName.toLowerCase().includes("group");
+            const isNested = Boolean(el.parentElement?.closest("[data-glass-group]"));
             const rel = primary && selRect && el !== primary && overlapsRect(er, selRect) ? (i < selIndex ? "↑ " : "↓ ") : "";
             return `<button class="layer-row${selection.has(el) ? " active" : ""}" data-select="${i}">
               <span class="layer-left">
                 ${isNested ? `<span class="layer-indent">└</span>` : ""}
                 ${layerIconSvg(isGroup)}
-                <span class="layer-name">${describeElement(el, i)}</span>
+                <span class="layer-name">${escapeHtml(describeElement(el, i))}</span>
               </span>
               <span class="layer-meta">${rel}z:${st.layer} · ${Math.round(er.width)}×${Math.round(er.height)}</span>
             </button>`;
@@ -495,7 +499,7 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
         </div>
       </div>
       <div class="selection-bar">
-        <span>${selectionLabel}</span>
+        <span>${escapeHtml(selectionLabel)}</span>
         <span>${selection.size ? `<button class="text-btn" data-clear-sel>Clear</button>` : `<span class="muted">Shift+Click = multi</span>`}</span>
       </div>
       <div class="tabs">
@@ -645,7 +649,7 @@ export function enableGlassDebugger(options: GlassDebuggerOptions = {}): GlassDe
     for (const node of under) {
       if (node === host || host.contains(node)) return null;
       if (isInspectable(node)) return node;
-      const closest = node.closest("edinstvo-glass, edinstvo-glass-group");
+      const closest = node.closest("[data-engine], [data-glass-group]");
       if (isInspectable(closest)) return closest;
     }
     return null;

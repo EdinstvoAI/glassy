@@ -34,6 +34,7 @@ export type Radii = readonly [number, number, number, number];
 interface Shot {
   canvas: HTMLCanvasElement | null;
   failed: boolean;
+  disposed?: boolean;
   waiting: Set<() => void>;
   watcher?: MutationObserver;
   resizer?: ResizeObserver;
@@ -41,6 +42,12 @@ interface Shot {
   region?: Box;
   exclude?: Element;
   paintVersion: number;
+  asyncNotify?: () => void;
+}
+
+let canvasDisposer: ((canvas: HTMLCanvasElement) => void) | null = null;
+export function setCaptureCanvasDisposer(fn: ((canvas: HTMLCanvasElement) => void) | null) {
+  canvasDisposer = fn;
 }
 
 interface ShotRef {
@@ -72,10 +79,11 @@ export function releaseCapture(onReady: () => void) {
   for (const { map, key, shot } of refs) {
     shot.waiting.delete(onReady);
     if (shot.waiting.size === 0) {
+      shot.disposed = true;
       shot.watcher?.disconnect();
       shot.resizer?.disconnect();
       if (shot.timer !== undefined) clearTimeout(shot.timer);
-      releaseCanvas(shot.canvas);
+      releaseCanvas(shot.canvas, shot.failed);
       shot.canvas = null;
       if (map.get(key) === shot) map.delete(key);
     }
@@ -465,9 +473,20 @@ function acquireCanvas(width: number, height: number): HTMLCanvasElement {
   return canvas;
 }
 
-function releaseCanvas(canvas: HTMLCanvasElement | null) {
+function releaseCanvas(canvas: HTMLCanvasElement | null, tainted = false) {
   if (!canvas) return;
-  if (canvasPool.length >= MAX_POOL) canvasPool.shift();
+  if (tainted) {
+    canvasDisposer?.(canvas);
+    canvas.width = canvas.height = 0;
+    return;
+  }
+  if (canvasPool.length >= MAX_POOL) {
+    const evicted = canvasPool.shift();
+    if (evicted) {
+      canvasDisposer?.(evicted);
+      evicted.width = evicted.height = 0;
+    }
+  }
   canvasPool.push(canvas);
 }
 
@@ -486,6 +505,9 @@ function isImageClean(image: HTMLImageElement): boolean {
     cleanImages.set(image, true);
     return true;
   } catch {
+    // Discard tainted probeCanvas immediately so subsequent clean images are not poisoned
+    probeCanvas = null;
+    probeCtx = null;
     cleanImages.set(image, false);
     return false;
   }
@@ -508,14 +530,36 @@ function loadCorsImage(url: string, onLoad: () => void): HTMLImageElement | null
   return isImageClean(img) ? img : null;
 }
 
+export function isSafeImageUrl(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl, location.href);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:" || parsed.protocol === "blob:") return parsed.href;
+    if (parsed.protocol === "data:" && /^data:image\/(png|jpe?g|webp|avif|gif|bmp|svg\+xml)[;,]/i.test(parsed.href)) return parsed.href;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 function loadInlineSvg(svg: SVGSVGElement, onLoad: () => void): HTMLImageElement | null {
   const rect = svg.getBoundingClientRect();
   if (!rect.width || !rect.height) return null;
   const clone = svg.cloneNode(true) as SVGSVGElement;
+  for (const bad of clone.querySelectorAll("script, foreignObject")) bad.remove();
+  const stripDangerousAttrs = (node: Element) => {
+    for (const attr of [...node.attributes]) {
+      if (/^on/i.test(attr.name) || (/^(href|xlink:href)$/i.test(attr.name) && /^\s*javascript:/i.test(attr.value))) {
+        node.removeAttribute(attr.name);
+      }
+    }
+  };
+  stripDangerousAttrs(clone);
+  for (const node of clone.querySelectorAll("*")) stripDangerousAttrs(node);
   if (!clone.getAttribute("xmlns")) clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
   if (!clone.getAttribute("width")) clone.setAttribute("width", String(rect.width));
   if (!clone.getAttribute("height")) clone.setAttribute("height", String(rect.height));
   const xml = new XMLSerializer().serializeToString(clone);
+  if (xml.length > 256 * 1024) return null;
   let img = svgImages.get(xml);
   if (!img) {
     img = new Image();
@@ -634,7 +678,9 @@ function paintBackgroundImageLayer(
 
   const urlMatch = /url\(["']?(.+?)["']?\)/i.exec(trimmed);
   if (urlMatch) {
-    const img = loadCorsImage(new URL(urlMatch[1], location.href).href, onAsyncReady);
+    const safeUrl = isSafeImageUrl(urlMatch[1]);
+    if (!safeUrl) return;
+    const img = loadCorsImage(safeUrl, onAsyncReady);
     if (!img) return;
     const fit: Fit = bgSize === "cover" ? "cover" : bgSize === "contain" ? "contain" : bgSize === "100% 100%" ? "fill" : "cover";
     const dest = fitBox({ x, y, w, h }, img.naturalWidth, img.naturalHeight, fit);
@@ -901,37 +947,45 @@ function paintElement(element: Element, pc: PaintContext, isRoot: boolean) {
     // Replaced elements
     if (element instanceof HTMLImageElement && element.complete && element.naturalWidth > 0) {
       let source: HTMLImageElement | null = isImageClean(element) ? element : null;
-      if (!source && element.currentSrc) source = loadCorsImage(element.currentSrc, pc.onAsyncReady);
+      if (!source && element.currentSrc) {
+        const safeSrc = isSafeImageUrl(element.currentSrc);
+        if (safeSrc) source = loadCorsImage(safeSrc, pc.onAsyncReady);
+      }
       if (source) {
         ctx.save();
-        traceRoundedRect(ctx, x, y, box.w, box.h, radii);
-        ctx.clip();
-        const fit = (style.objectFit || "fill") as Fit;
-        const dest = fitBox({ x, y, w: box.w, h: box.h }, source.naturalWidth, source.naturalHeight, fit === ("scale-down" as Fit) ? "contain" : fit);
-        ctx.drawImage(source, dest.x, dest.y, dest.w, dest.h);
-        ctx.restore();
+        try {
+          traceRoundedRect(ctx, x, y, box.w, box.h, radii);
+          ctx.clip();
+          const fit = (style.objectFit || "fill") as Fit;
+          const dest = fitBox({ x, y, w: box.w, h: box.h }, source.naturalWidth, source.naturalHeight, fit === ("scale-down" as Fit) ? "contain" : fit);
+          ctx.drawImage(source, dest.x, dest.y, dest.w, dest.h);
+        } finally {
+          ctx.restore();
+        }
       }
     } else if (element instanceof HTMLCanvasElement && element.width > 0 && element.height > 0) {
+      ctx.save();
       try {
-        ctx.save();
         traceRoundedRect(ctx, x, y, box.w, box.h, radii);
         ctx.clip();
         ctx.drawImage(element, x, y, box.w, box.h);
-        ctx.restore();
       } catch {
         // Ignore tainted canvas
+      } finally {
+        ctx.restore();
       }
     } else if (element instanceof HTMLVideoElement && element.readyState >= 2) {
+      ctx.save();
       try {
-        ctx.save();
         traceRoundedRect(ctx, x, y, box.w, box.h, radii);
         ctx.clip();
         const fit = (style.objectFit || "contain") as Fit;
         const dest = fitBox({ x, y, w: box.w, h: box.h }, element.videoWidth, element.videoHeight, fit);
         ctx.drawImage(element, dest.x, dest.y, dest.w, dest.h);
-        ctx.restore();
       } catch {
         // Ignore tainted video
+      } finally {
+        ctx.restore();
       }
     } else if (typeof SVGSVGElement !== "undefined" && element instanceof SVGSVGElement) {
       const svgImg = loadInlineSvg(element, pc.onAsyncReady);
@@ -1004,27 +1058,35 @@ function paintToCanvas(
   }
 
   paintElement(root, { ctx, region, content, exclude, root, onAsyncReady }, true);
-  // Verify canvas is not tainted before handing off to WebGL
-  ctx.getImageData(0, 0, 1, 1);
+  // Verify canvas is not tainted before handing off to WebGL; discard if tainted so canvasPool is never poisoned
+  try {
+    ctx.getImageData(0, 0, 1, 1);
+  } catch (error) {
+    releaseCanvas(canvas, true);
+    throw error;
+  }
   canvasVersions.set(canvas, nextCanvasVersion++);
   return canvas;
 }
 
 function refreshElement(element: Element, shot: Shot, content: boolean) {
+  if (shot.disposed) return;
   try {
     const rect = element.getBoundingClientRect();
     const region: Box = { x: rect.left, y: rect.top, w: Math.max(rect.width, 1), h: Math.max(rect.height, 1) };
-    const asyncNotify = () => {
+    shot.asyncNotify ??= () => {
+      if (shot.disposed) return;
       refreshElement(element, shot, content);
     };
-    shot.canvas = paintToCanvas(element, region, content, shot.canvas, undefined, asyncNotify);
+    shot.canvas = paintToCanvas(element, region, content, shot.canvas, undefined, shot.asyncNotify);
     shot.failed = false;
     shot.paintVersion++;
   } catch (error) {
     console.warn("@edinstvo/glass: can't capture this element.", error);
+    shot.canvas = null;
     shot.failed = true;
   }
-  for (const notify of shot.waiting) notify();
+  if (!shot.disposed) for (const notify of shot.waiting) notify();
 }
 
 export function paintElementContent(ctx: CanvasRenderingContext2D, host: Element, region: Box) {
@@ -1087,17 +1149,20 @@ export function capturedRegion(
   };
 
   const repaint = () => {
-    if (!shot) return;
+    if (!shot || shot.disposed) return;
     try {
       const targetRegion = shot.region ?? padded;
-      shot.canvas = paintToCanvas(document.body, targetRegion, true, shot.canvas, host, () => {
+      shot.asyncNotify ??= () => {
+        if (!shot || shot.disposed) return;
         repaint();
-        for (const notify of shot!.waiting) notify();
-      });
+        for (const notify of shot.waiting) notify();
+      };
+      shot.canvas = paintToCanvas(document.body, targetRegion, true, shot.canvas, host, shot.asyncNotify);
       shot.failed = false;
       shot.paintVersion++;
     } catch (error) {
       console.warn("@edinstvo/glass: can't capture this region.", error);
+      shot.canvas = null;
       shot.failed = true;
     }
   };

@@ -60,6 +60,10 @@ export class Spring {
   /** Closed-form analytical damped harmonic oscillator (frame-rate independent). */
   step(dt: number, tempoScale = 1) {
     if (dt <= 0) return;
+    if (this.settled) {
+      this.snap(this.target);
+      return;
+    }
     const k = this.stiffness * tempoScale * tempoScale;
     const c = this.damping * tempoScale;
     const omega = Math.sqrt(Math.max(k, 1e-6));
@@ -176,11 +180,15 @@ export class Shape {
   motion: Motion = motionDefaults;
   private springs = [this.x, this.y, this.w, this.h, this.pointerX, this.pointerY, this.held, this.glow, this.hoverX, this.hoverY, this.jellySpring, this.dragX, this.dragY];
   private cleanup: (() => void) | null = null;
+  private lastMorph = -1;
+  private lastScale = "";
 
   constructor(readonly element: HTMLElement, private wake: () => void) {}
 
   get moving() {
-    return this.rippleTime >= 0 || this.springs.some((spring) => !spring.settled);
+    if (this.rippleTime >= 0) return true;
+    for (let i = 0; i < this.springs.length; i++) if (!this.springs[i].settled) return true;
+    return false;
   }
 
   get pressed() {
@@ -284,6 +292,7 @@ export class Shape {
   detach() {
     this.cleanup?.();
     this.cleanup = null;
+    this.lastScale = "";
     this.element.style.removeProperty("--glass-scale");
   }
 
@@ -318,14 +327,19 @@ export class Shape {
   step(dt: number) {
     const tempo = this.tempo ?? globalTempo;
     const tempoScale = tempo === "quick" ? 1.45 : 1;
-    const posStiffness = 460 - 220 * this.motion.morph;
-    const sizeStiffness = 380 - 240 * this.motion.morph;
-    for (const spring of [this.x, this.y]) spring.tune(posStiffness);
-    for (const spring of [this.w, this.h]) spring.tune(sizeStiffness);
+    if (this.motion.morph !== this.lastMorph) {
+      this.lastMorph = this.motion.morph;
+      const posStiffness = 460 - 220 * this.motion.morph;
+      const sizeStiffness = 380 - 240 * this.motion.morph;
+      this.x.tune(posStiffness);
+      this.y.tune(posStiffness);
+      this.w.tune(sizeStiffness);
+      this.h.tune(sizeStiffness);
+    }
     const speedX = clamp(this.x.velocity / 2400, 0.22);
     const speedY = clamp(this.y.velocity / 2400, 0.22);
     this.jellySpring.target = (Math.abs(speedX) - Math.abs(speedY)) * this.motion.jelly * 1.15;
-    for (const spring of this.springs) spring.step(dt, tempoScale);
+    for (let i = 0; i < this.springs.length; i++) this.springs[i].step(dt, tempoScale);
     if (this.rippleTime >= 0) {
       this.rippleTime += dt * tempoScale;
       if (this.rippleTime > 0.75) {
@@ -350,7 +364,11 @@ export class Shape {
     const deform = 1 + pullBias + squash;
     const halfW = Math.max(this.w.value, 0) / 2 * swell * (1 + wobbleX) * deform * stretchX * scale;
     const halfH = Math.max(this.h.value, 0) / 2 * swell * (1 + wobbleY) / deform * stretchY * scale;
-    this.element.style.setProperty("--glass-scale", swell.toFixed(4));
+    const scaleStr = swell.toFixed(4);
+    if (scaleStr !== this.lastScale) {
+      this.lastScale = scaleStr;
+      this.element.style.setProperty("--glass-scale", scaleStr);
+    }
     const cap = Math.min(halfW, halfH);
     const radii: Radii = [
       Math.min(this.radii[0] * scale, cap),

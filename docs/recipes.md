@@ -240,3 +240,45 @@ export function FloatingDock() {
   });
 </script>
 ```
+
+
+## 10. Custom Glass Themes & Branded Tag (`1.2.5`)
+
+Register and persist a custom glass theme, then bind it to a custom element tag:
+
+```js
+import { saveGlassTheme, defineGlass } from "@edinstvo/glass";
+
+saveGlassTheme("obsidian", {
+  frost: 0.42,
+  tint: "#0f172a",
+  transparency: 0.8,
+  envLight: 0.75,
+  rim: 0.4,
+});
+
+defineGlass("brand-glass", { theme: "obsidian", variant: "card" });
+```
+
+```html
+<brand-glass>Themed card with obsidian optics & card motion</brand-glass>
+<edinstvo-glass theme="obsidian" variant="button" quality="medium">Action</edinstvo-glass>
+```
+
+## 11. Sliding Glass Tab Indicator with `snapTo()` (`1.2.5`)
+
+```html
+<div id="bar" style="position:relative; display:inline-flex; gap:6px; padding:6px;">
+  <edinstvo-glass data-glass-indicator variant="pill" frost="0.06" refraction="0.9"></edinstvo-glass>
+  <button>Overview</button>
+  <button>Optics</button>
+  <button>Themes</button>
+</div>
+<script type="module">
+  import "@edinstvo/glass/define";
+  const indicator = document.querySelector("[data-glass-indicator]");
+  const buttons = document.querySelectorAll("#bar button");
+  buttons.forEach((btn) => btn.addEventListener("click", () => indicator.snapTo(btn)));
+  indicator.snapTo(buttons[0]);
+</script>
+```
