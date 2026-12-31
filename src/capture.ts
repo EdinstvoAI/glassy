@@ -530,7 +530,7 @@ function loadCorsImage(url: string, onLoad: () => void): HTMLImageElement | null
   return isImageClean(img) ? img : null;
 }
 
-function isSafeImageUrl(rawUrl: string): string | null {
+export function isSafeImageUrl(rawUrl: string): string | null {
   try {
     const parsed = new URL(rawUrl, location.href);
     if (parsed.protocol === "http:" || parsed.protocol === "https:" || parsed.protocol === "blob:") return parsed.href;

@@ -35,7 +35,7 @@ const tuneFields = [
   { key: "shadow", attr: "shadow", min: 0, max: 1, step: 0.02 },
 ] as const;
 
-const escapeHtml = (s: string) =>
+export const escapeHtml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
 const glassyLogoSvg = (size = 18) => `<svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" aria-hidden="true">

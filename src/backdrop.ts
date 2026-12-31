@@ -182,7 +182,7 @@ function fromRegion(host: HTMLElement, rect: DOMRect, onReady: () => void): Back
   };
 }
 
-function isSafeBackdropUrl(url: string): boolean {
+export function isSafeBackdropUrl(url: string): boolean {
   const trimmed = url.trim();
   if (!trimmed) return false;
   if (/^data:image\/(?:png|jpeg|jpg|webp|gif|avif|bmp|x-icon|svg\+xml)[;,]/i.test(trimmed)) return true;
