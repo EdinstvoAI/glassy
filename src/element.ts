@@ -52,13 +52,11 @@ const css = `
 }
 :host(:not([data-glass-ready])) {
   background-color: var(--_glass-fb-bg, var(--glass-fallback, rgb(252 252 254 / .24)));
-  background-image: var(--_glass-fb-sheen, var(--glass-sheen, linear-gradient(155deg, rgb(255 255 255 / .34) 0%, rgb(255 255 255 / .08) 42%, rgb(255 255 255 / .02) 100%)));
+  background-image: var(--_glass-fb-sheen, var(--glass-sheen, linear-gradient(155deg, rgb(255 255 255 / .22) 0%, rgb(255 255 255 / .05) 42%, rgb(255 255 255 / 0) 100%)));
   box-shadow:
-    var(--_glass-fb-shadow, var(--glass-shadow, 0 1px 2px rgb(0 0 0 / .06), 0 12px 32px -4px rgb(0 0 0 / .14))),
-    var(--_glass-fb-bevel, inset 0 2px 10px rgb(255 255 255 / .12)),
-    inset 0 1px 0 0 var(--_glass-fb-highlight, var(--glass-highlight, rgb(255 255 255 / .68))),
-    inset 0 -0.5px 0 0 var(--glass-edge-bottom, rgb(0 0 0 / .08)),
-    inset 0 0 0 var(--_glass-fb-edge-w, 0.5px) var(--_glass-fb-edge, var(--glass-edge, rgb(255 255 255 / .4)));
+    var(--_glass-fb-shadow, var(--glass-shadow, 0 1px 2px rgb(0 0 0 / .06), 0 10px 28px -4px rgb(0 0 0 / .14))),
+    inset 0 0.5px 0 0 var(--_glass-fb-highlight, var(--glass-highlight, rgb(255 255 255 / .55))),
+    inset 0 0 0 var(--_glass-fb-edge-w, 0.5px) var(--_glass-fb-edge, var(--glass-edge, rgb(255 255 255 / .36)));
   -webkit-backdrop-filter: blur(var(--_glass-fb-blur, var(--glass-blur, 14px))) saturate(var(--_glass-fb-saturate, var(--glass-saturate, 1.45))) brightness(var(--_glass-fb-brightness, 1));
   backdrop-filter: blur(var(--_glass-fb-blur, var(--glass-blur, 14px))) saturate(var(--_glass-fb-saturate, var(--glass-saturate, 1.45))) brightness(var(--_glass-fb-brightness, 1));
 }

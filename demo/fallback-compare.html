@@ -11,34 +11,16 @@
       min-height: 100vh;
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
       color: #fff;
-      background:
-        radial-gradient(circle at 18% 22%, #ff6b6b 0%, transparent 45%),
-        radial-gradient(circle at 82% 28%, #38bdf8 0%, transparent 48%),
-        radial-gradient(circle at 52% 78%, #a855f7 0%, transparent 50%),
-        radial-gradient(circle at 15% 85%, #f59e0b 0%, transparent 45%),
-        linear-gradient(135deg, #0b1120 0%, #1e1b4b 50%, #0f172a 100%);
-      background-attachment: fixed;
+      background: #0b1120 url("/demo/scene.png") center / cover fixed no-repeat;
       padding: 36px 28px 64px;
     }
     .bg-grid {
       position: fixed;
       inset: 0;
       pointer-events: none;
-      background-image:
-        linear-gradient(rgb(255 255 255 / .08) 1px, transparent 1px),
-        linear-gradient(90deg, rgb(255 255 255 / .08) 1px, transparent 1px);
-      background-size: 48px 48px;
+      background: rgb(8 12 22 / .28);
       z-index: 0;
     }
-    .bg-orb {
-      position: fixed;
-      border-radius: 50%;
-      pointer-events: none;
-      z-index: 0;
-    }
-    .orb1 { width: 280px; height: 280px; top: 90px; left: 12%; background: linear-gradient(135deg, #fbbf24, #f43f5e); }
-    .orb2 { width: 320px; height: 320px; top: 240px; right: 10%; background: linear-gradient(135deg, #22d3ee, #6366f1); }
-    .orb3 { width: 240px; height: 240px; bottom: 80px; left: 38%; background: linear-gradient(135deg, #34d399, #0ea5e9); }
     .wrap {
       position: relative;
       z-index: 1;
@@ -60,6 +42,23 @@
       grid-template-columns: 1fr 1fr;
       gap: 24px;
     }
+    .cols-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+      margin-bottom: 28px;
+    }
+    .tier-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      border: 1px solid rgb(255 255 255 / .22);
+    }
+    .tier-badge.high { background: rgb(52 211 153 / .22); color: #6ee7b7; }
+    .tier-badge.med { background: rgb(56 189 248 / .22); color: #7dd3fc; }
+    .tier-badge.low { background: rgb(251 191 36 / .22); color: #fde68a; }
     .col-title {
       font-size: 12px;
       font-weight: 700;
@@ -160,9 +159,6 @@
 </head>
 <body>
   <div class="bg-grid"></div>
-  <div class="bg-orb orb1"></div>
-  <div class="bg-orb orb2"></div>
-  <div class="bg-orb orb3"></div>
 
   <div class="wrap">
     <header>
@@ -178,6 +174,33 @@
         <button data-tab="3">Motion</button>
       </div>
     </header>
+
+    <div class="col-title" style="margin-bottom: 10px;"><span class="dot gl"></span> WebGL2 Quality Tiers — High vs Medium vs Low</div>
+    <div class="cols-3">
+      <edinstvo-glass id="q-high" quality="high" material="clear" dispersion="0.35">
+        <div class="card-head">
+          <span class="card-title">High</span>
+          <span class="tier-badge high">high · 2× DPR</span>
+        </div>
+        <p class="card-desc">7-tap dispersion · 1024px blur · full Retina.</p>
+      </edinstvo-glass>
+
+      <edinstvo-glass id="q-med" quality="medium" material="clear" dispersion="0.35">
+        <div class="card-head">
+          <span class="card-title">Medium</span>
+          <span class="tier-badge med">medium · 1.5× DPR</span>
+        </div>
+        <p class="card-desc">5-tap dispersion · 768px blur · ~40% lighter.</p>
+      </edinstvo-glass>
+
+      <edinstvo-glass id="q-low" quality="low" material="clear" dispersion="0.35">
+        <div class="card-head">
+          <span class="card-title">Low</span>
+          <span class="tier-badge low">low · 1× DPR</span>
+        </div>
+        <p class="card-desc">3-tap dispersion · 512px blur · ~70% lighter.</p>
+      </edinstvo-glass>
+    </div>
 
     <div class="cols">
       <div>

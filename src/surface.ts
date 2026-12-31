@@ -1330,7 +1330,7 @@ export class GlassSurface {
 
   private clearCssFallbackVars() {
     const s = this.host.style;
-    for (const k of ["--_glass-fb-bg", "--_glass-fb-sheen", "--_glass-fb-blur", "--_glass-fb-saturate", "--_glass-fb-brightness", "--_glass-fb-highlight", "--_glass-fb-edge", "--_glass-fb-edge-w", "--_glass-fb-shadow", "--_glass-fb-bevel"]) {
+    for (const k of ["--_glass-fb-bg", "--_glass-fb-sheen", "--_glass-fb-blur", "--_glass-fb-saturate", "--_glass-fb-brightness", "--_glass-fb-highlight", "--_glass-fb-edge", "--_glass-fb-edge-w", "--_glass-fb-shadow"]) {
       s.removeProperty(k);
     }
   }
