@@ -4,15 +4,24 @@ import type { Material } from "./material.js";
 export type Rgb = readonly [number, number, number];
 export interface BackdropAnalysis { mean: Rgb; samples: Rgb[]; complexity: number; dark: boolean; average?: number }
 
+function toLinear(c: number) {
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+
 export function luminance(rgb: Rgb) {
-  const linear = rgb.map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-  return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
+  return toLinear(rgb[0]) * 0.2126 + toLinear(rgb[1]) * 0.7152 + toLinear(rgb[2]) * 0.0722;
+}
+
+function lumaRgb(r: number, g: number, b: number) {
+  return toLinear(r) * 0.2126 + toLinear(g) * 0.7152 + toLinear(b) * 0.0722;
 }
 
 export function contrast(a: Rgb, b: Rgb) {
   const x = luminance(a), y = luminance(b);
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
+
+const contrastScratch = new Float32Array(256);
 
 const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
@@ -30,11 +39,30 @@ export function adaptiveMaterial(base: Material, analysis: BackdropAnalysis, tin
   const textBasis = base.adaptation === "tint" ? behind : effectiveTint;
   const text: Rgb = foreground ?? (contrast([0, 0, 0], textBasis) >= contrast([1, 1, 1], textBasis) ? [0, 0, 0] : [1, 1, 1]);
   const material = { ...base };
+  const textLuma = luminance(text);
+  const [tr, tg, tb] = effectiveTint;
   const worstContrast = (transparency: number) => {
-    const scores = analysis.samples.map(sample => contrast(text, mix(effectiveTint, sample, transparency)));
-    if (scores.length < 16) return Math.min(...scores);
-    scores.sort((a, b) => a - b);
-    return scores[Math.floor(scores.length * 0.08)];
+    const samples = analysis.samples;
+    const len = samples.length;
+    if (len === 0) return 21;
+    if (len < 16) {
+      let best = Infinity;
+      for (let i = 0; i < len; i++) {
+        const s = samples[i];
+        const l = lumaRgb(tr + (s[0] - tr) * transparency, tg + (s[1] - tg) * transparency, tb + (s[2] - tb) * transparency);
+        const c = textLuma > l ? (textLuma + 0.05) / (l + 0.05) : (l + 0.05) / (textLuma + 0.05);
+        if (c < best) best = c;
+      }
+      return best;
+    }
+    const buf = len <= contrastScratch.length ? contrastScratch.subarray(0, len) : new Float32Array(len);
+    for (let i = 0; i < len; i++) {
+      const s = samples[i];
+      const l = lumaRgb(tr + (s[0] - tr) * transparency, tg + (s[1] - tg) * transparency, tb + (s[2] - tb) * transparency);
+      buf[i] = textLuma > l ? (textLuma + 0.05) / (l + 0.05) : (l + 0.05) / (textLuma + 0.05);
+    }
+    buf.sort();
+    return buf[Math.floor(len * 0.08)];
   };
   if (base.adaptation === "contrast" || base.adaptation === "full") {
     const target = moreContrast ? 7 : 4.5;

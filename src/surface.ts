@@ -202,9 +202,14 @@ export class GlassSurface {
   private recoveryAttempts = 0;
   private lastRecoveryNudgeAt = 0;
   private retryCapture = false;
+  private cachedBackdrop: Backdrop | null = null;
+  private cachedBackdropRectKey = "";
+  private backdropDirty = true;
   private readonly backdropReady = () => {
     this.clearRecoveryTimer();
     this.failed = false;
+    this.backdropDirty = true;
+    this.cachedBackdrop = null;
     this.invalidate();
   };
   private signature = "";
@@ -318,6 +323,9 @@ export class GlassSurface {
     this.clearRecoveryTimer();
     this.recoveryAttempts = 0;
     this.fallbackKind = "none";
+    this.cachedBackdrop = null;
+    this.cachedBackdropRectKey = "";
+    this.backdropDirty = true;
     this.adaptationTransition = null; this.adaptationTarget = null; this.naturalForeground = null;
     this.materialTransition?.cancel(); this.materialTransition = null;
     delete this.host.dataset.glassAdapting;
@@ -571,6 +579,8 @@ export class GlassSurface {
     this.clearRecoveryTimer();
     this.recoveryAttempts = 0;
     this.failed = false;
+    this.backdropDirty = true;
+    this.cachedBackdrop = null;
     if (forceCapture) this.retryCapture = true;
     this.invalidate();
   }
@@ -588,6 +598,7 @@ export class GlassSurface {
 
   nudge() {
     if (this.forcedColors) return;
+    this.backdropDirty = true;
     if (this.failed) {
       if (this.fallbackKind === "no-webgl" || this.fallbackKind === "forced-colors") return;
       const now = performance.now();
@@ -618,6 +629,7 @@ export class GlassSurface {
   }
 
   restyle() {
+    this.backdropDirty = true;
     const style = getComputedStyle(this.host);
     this.cssTokenSignature = this.readCssTokenSignature(style);
     const tokens: Record<string, unknown> = {};
@@ -766,8 +778,25 @@ export class GlassSurface {
     const retryCapture = this.retryCapture;
     this.retryCapture = false;
     try {
-      backdrop = resolveBackdrop(this.host, rect, this.options.source ?? "auto", this.backdropReady, retryCapture);
-      this.diagnostic("glassBackdrop", backdrop ? `${backdrop.kind} ${backdrop.width}×${backdrop.height}` : "");
+      const rectKey = `${rect.left},${rect.top},${rect.width},${rect.height}`;
+      const cached = this.cachedBackdrop;
+      const canReuseBackdrop = Boolean(
+        cached &&
+        !this.backdropDirty &&
+        !retryCapture &&
+        !this.moved &&
+        rectKey === this.cachedBackdropRectKey &&
+        (!(cached.image instanceof Element) || cached.image.isConnected)
+      );
+      if (canReuseBackdrop) {
+        backdrop = cached;
+      } else {
+        backdrop = resolveBackdrop(this.host, rect, this.options.source ?? "auto", this.backdropReady, retryCapture);
+        this.cachedBackdrop = backdrop;
+        this.cachedBackdropRectKey = rectKey;
+        this.backdropDirty = false;
+        this.diagnostic("glassBackdrop", backdrop ? `${backdrop.kind} ${backdrop.width}×${backdrop.height}` : "");
+      }
       if (!backdrop) {
         this.fallBack("Waiting for the backdrop to load.", "waiting");
         return false;
@@ -1119,6 +1148,8 @@ export class GlassSurface {
   private fallBack(reason: string, kind: "waiting" | "transient" | "forced-colors" | "no-webgl" = "transient") {
     this.failed = true;
     this.fallbackKind = kind;
+    this.cachedBackdrop = null;
+    this.backdropDirty = true;
     this.lastFallbackReason = reason;
     this.finishAppearance();
     this.clearFrame();

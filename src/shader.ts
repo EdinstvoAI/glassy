@@ -143,6 +143,7 @@ vec3 pick(vec2 px, float lod, float clarity) {
 // 7-tap spectral dispersion in approximate linear energy space (sqrt(sum(c^2 * w))) for luminous prism edges without dark sRGB halos
 vec3 spectralSample(vec2 redAt, vec2 blueAt, float squeeze, float clarity) {
   float spreadPx = length(blueAt - redAt);
+  if (spreadPx < 0.02) return pick((redAt + blueAt) * 0.5, squeeze, clarity);
   if (uLowQuality || spreadPx < 0.2) {
     vec2 mid = (redAt + blueAt) * 0.5;
     return vec3(pick(redAt, squeeze, clarity).r, pick(mid, squeeze, clarity).g, pick(blueAt, squeeze, clarity).b);
@@ -235,10 +236,6 @@ void main() {
 
   float texels = max(uUvPerPx.x * uTexSize.x, uUvPerPx.y * uTexSize.y);
   float haloLod = log2(max(28.0 * uDpr * texels, 1.0));
-  vec3 halo = textureLod(uBackdrop, toUv(px), haloLod).rgb;
-
-  float spill = exp(-max(d, 0.0) / (uPad * 0.3)) * uBloom * 0.4 * uLight * edgeLight;
-  vec3 spillColor = mix(halo, vec3(1.0), 0.6);
 
   float band = min(mix(max(uDepth * uDpr, 1.0), uPeak, uSplay * uSplay), uPeak);
   float s = 1.0 - clamp(f.y / band, 0.0, 1.0);
@@ -254,9 +251,10 @@ void main() {
   float touch = exp(-dot(fromTouch, fromTouch) / (reach * reach)) * uTouch.z;
 
   bool hasClickEffect = uEffect.z > 0.001 && uEffect.w > 0.001 && uEffectParams.x > 0.5;
+  bool envNearEdge = uEnvLight > 0.001 && f.y < 42.0 * uDpr;
 
   // Fast path for flat interior pixels (f.y >= band): n = (0,0,1), skips 4x field() finite differences, 7-tap dispersion, Fresnel & reflections
-  if (s <= 0.0001 && uFlow <= 0.0 && uRipple.w <= 0.001 && uEnvLight <= 0.001 && !hasClickEffect && uDiagnostic == 0) {
+  if (s <= 0.0001 && uFlow <= 0.0 && uRipple.w <= 0.001 && !envNearEdge && !hasClickEffect && uDiagnostic == 0) {
     vec2 shift = radialMag - fromTouch * touch * 0.12;
     vec2 at = px + shift;
     // Never call dFdx/dFdy inside non-uniform control flow (causes 2x2 quad-boundary seams!)
@@ -286,6 +284,7 @@ void main() {
 
     float glowLift = clamp(touch * 0.65 + shapeMat.a * 0.35, 0.0, 1.2);
     if (glowLift > 0.001) {
+      vec3 halo = textureLod(uBackdrop, toUv(px), haloLod).rgb;
       vec3 lifted = pow(max(col, vec3(0.002)), vec3(1.0 / (1.0 + glowLift * 0.85)));
       col = mix(col, lifted, 0.82) + glowLift * 0.07 * mix(halo, uLightColor, 0.65);
     }
@@ -293,21 +292,30 @@ void main() {
     return;
   }
 
-  float height = sqrt(max(1.0 - s * s, 0.0));
-  float e = uDpr;
-  vec2 slope = vec2(field(px - vec2(e, 0.0)).y - field(px + vec2(e, 0.0)).y, field(px - vec2(0.0, e)).y - field(px + vec2(0.0, e)).y);
-  vec2 gradient = slope / (2.0 * e);
-  vec2 g = gradient / sqrt(dot(gradient, gradient) + 0.04);
-  float bevelHeight = min(uThickness * uDpr * 0.5, band) * mix(0.55, 1.0, uLensing);
-  vec3 n = normalize(vec3(gradient * s / sqrt(max(1.0 - s * s, 0.0025)) * bevelHeight / band, 1.0));
+  vec3 halo = textureLod(uBackdrop, toUv(px), haloLod).rgb;
+  float spill = exp(-max(d, 0.0) / (uPad * 0.3)) * uBloom * 0.4 * uLight * edgeLight;
+  vec3 spillColor = mix(halo, vec3(1.0), 0.6);
 
-  vec3 ray = refract(vec3(0.0, 0.0, -1.0), n, 1.0 / uIor);
+  float height = sqrt(max(1.0 - s * s, 0.0));
+  float bevelHeight = min(uThickness * uDpr * 0.5, band) * mix(0.55, 1.0, uLensing);
   float opticalPath = uThickness * uDpr - bevelHeight * (1.0 - height) * 0.25;
-  // Smooth, non-folding convex bezel curve + subtle optical lens magnification in the body
-  float bevelCurve = pow(s, 2.0);
-  vec2 bezelPull = -g * bevelCurve * band * 0.50 * iorScale * uRefraction * uLensing;
-  vec2 snellShift = ray.xy / max(-ray.z, 0.25) * opticalPath * uRefraction * uLensing;
-  vec2 refractionShift = snellShift + bezelPull + radialMag;
+  float bevelCurve = s * s;
+  vec2 g = vec2(0.0);
+  vec3 n = vec3(0.0, 0.0, 1.0);
+  vec2 refractionShift = radialMag;
+  if (s > 0.0001 || envNearEdge || uDiagnostic != 0) {
+    float e = uDpr;
+    vec2 slope = vec2(field(px - vec2(e, 0.0)).y - field(px + vec2(e, 0.0)).y, field(px - vec2(0.0, e)).y - field(px + vec2(0.0, e)).y);
+    vec2 gradient = slope / (2.0 * e);
+    g = gradient / sqrt(dot(gradient, gradient) + 0.04);
+    if (s > 0.0001) {
+      n = normalize(vec3(gradient * s / sqrt(max(1.0 - s * s, 0.0025)) * bevelHeight / band, 1.0));
+      vec3 ray = refract(vec3(0.0, 0.0, -1.0), n, 1.0 / uIor);
+      vec2 bezelPull = -g * bevelCurve * band * 0.50 * iorScale * uRefraction * uLensing;
+      vec2 snellShift = ray.xy / max(-ray.z, 0.25) * opticalPath * uRefraction * uLensing;
+      refractionShift = snellShift + bezelPull + radialMag;
+    }
+  }
   vec2 shift = refractionShift;
 
   if (uFlow > 0.0) {
@@ -589,7 +597,7 @@ void main() {
 
   // Ambient rim color spill & environment-aware edge-catching light from nearby bright/colored surroundings
   vec3 envCatch = vec3(0.0);
-  if (uEnvLight > 0.001) {
+  if (envNearEdge) {
     vec3 nearOut = textureLod(uBackdrop, toUv(px + g * (12.0 * uDpr)), haloLod * 0.42).rgb;
     vec3 farOut = textureLod(uBackdrop, toUv(px + g * (30.0 * uDpr)), haloLod * 0.85).rgb;
     vec3 envRaw = max(nearOut, farOut * 0.92);
@@ -602,7 +610,7 @@ void main() {
     // Vivid rim & bevel edge-catch tinted by the local environment color
     float rimCatch = (bevelBand * 0.52 + sheenBand * 0.30) * uEnvLight * edgeLight;
     col = screenBlend(col, envCatch * rimCatch);
-  } else if (uLight > 0.0 && s > 0.15) {
+  } else if (uEnvLight <= 0.001 && uLight > 0.0 && s > 0.15) {
     vec3 outside = textureLod(uBackdrop, toUv(px + g * (10.0 * uDpr)), haloLod * 0.5).rgb;
     float spillWeight = smoothstep(0.2, 0.95, s) * 0.12 * uLight * uLensing;
     col = screenBlend(col, outside * spillWeight);

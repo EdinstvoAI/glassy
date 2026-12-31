@@ -150,8 +150,20 @@ function fromRegion(host: HTMLElement, rect: DOMRect, onReady: () => void): Back
   };
 }
 
-function hasRichHtml(element: Element, host: HTMLElement, rect: DOMRect): boolean {
-  const style = getComputedStyle(element);
+function isSafeBackdropUrl(url: string): boolean {
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (/^data:image\/(?:png|jpeg|jpg|webp|gif|avif|bmp|x-icon|svg\+xml)[;,]/i.test(trimmed)) return true;
+  if (/^blob:/i.test(trimmed)) return true;
+  try {
+    const parsed = new URL(trimmed, typeof location !== "undefined" ? location.href : "http://localhost/");
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function hasRichHtml(element: Element, host: HTMLElement, rect: DOMRect, style: CSSStyleDeclaration): boolean {
   if (
     parseFloat(style.borderTopWidth) > 0 ||
     parseFloat(style.borderRightWidth) > 0 ||
@@ -169,11 +181,11 @@ function hasRichHtml(element: Element, host: HTMLElement, rect: DOMRect): boolea
   return false;
 }
 
-function fromBackground(element: Element, onReady: () => void, retry: boolean): Backdrop | null | undefined {
-  const style = getComputedStyle(element);
+function fromBackground(element: Element, onReady: () => void, retry: boolean, computed?: CSSStyleDeclaration): Backdrop | null | undefined {
+  const style = computed ?? getComputedStyle(element);
   if (style.backgroundImage.includes("gradient(")) return fromCapture(element, false, onReady, retry);
   const url = /url\(["']?(.+?)["']?\)/.exec(style.backgroundImage)?.[1];
-  if (url) {
+  if (url && isSafeBackdropUrl(url)) {
     const image = loadImage(url);
     const ready = fromImage(image, onReady);
     if (!ready) return null;
@@ -201,11 +213,12 @@ function discover(host: HTMLElement, rect: DOMRect, onReady: () => void, retry: 
       if (found) return found;
       continue;
     }
-    if (hasRichHtml(element, host, rect)) {
+    const style = getComputedStyle(element);
+    if (hasRichHtml(element, host, rect, style)) {
       const found = fromRegion(host, rect, onReady);
       if (found) return found;
     }
-    const found = fromBackground(element, onReady, retry);
+    const found = fromBackground(element, onReady, retry, style);
     if (found !== undefined) return found;
   }
   return solid(prefersDark() ? "#000" : "#fff");
